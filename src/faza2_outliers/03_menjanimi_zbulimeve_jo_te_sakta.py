@@ -29,3 +29,32 @@ Daljet: faza2/importet_faza2.csv (dataseti i pastruar me flamuj, hyrja për hapi
         faza2/importet_per_vizualizim_f2.csv, f2_klasifikimi.csv, f2_gabimet_e_hequra.csv,
         f2_anomalite_reale.csv, f2_para_pas.csv; reports/faza2/03_*.png
 """
+
+import sys
+from pathlib import Path
+
+import matplotlib
+import numpy as np
+import pandas as pd
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from src.utils import FAZA2, PROCESSED, lexo, lexo_f2, ruaj, ruaj_figuren  # noqa: E402
+
+PRAGU_MZ = 3.5
+PRAGU_VOTAT = 3
+KATEGORITE = {
+    "G1": ("gabim", "Vlerë simbolike / e pamundshme (hiqet)"),
+    "G2": ("gabim", "Origjinë e pamundshme AQ (korrigjohet)"),
+    "F1": ("zbulim jo i saktë", "Njësia matëse: energjia elektrike"),
+    "F2": ("zbulim jo i saktë", "Akciza specifike për njësi"),
+    "F3": ("zbulim jo i saktë", "Rrumbullakimi i TVSH-së në cent"),
+    "F4": ("zbulim jo i saktë", "Përjashtim nga taksat (taksa = 0)"),
+    "F5": ("zbulim jo i saktë", "Transaksion i madh por konsistent"),
+    "F6": ("zbulim jo i saktë", "I pakonfirmuar (pa konsensus)"),
+    "F7": ("zbulim jo i saktë", "Pesha < 0.1 kg (raport i paqëndrueshëm)"),
+    "A1": ("anomali reale", "Çmim kontekstual i konfirmuar"),
+    "A2": ("anomali reale", "Konsensus multivariat (≥ 3 metoda)"),
+}
