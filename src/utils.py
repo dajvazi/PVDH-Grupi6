@@ -7,6 +7,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw" / "Open_DATA_Import_Janar-Dhjetor_2025.xlsx"
 EXTERNAL = ROOT / "data" / "external"
 PROCESSED = ROOT / "data" / "processed"
+FAZA2 = PROCESSED / "faza2"               # daljet CSV të fazës 2 (nuk ruhen në Git)
+FIGURAT_F2 = ROOT / "reports" / "faza2"   # figurat e fazës 2 (ruhen në Git për prezantim)
 
 KOLONAT_NUMERIKE = [
     "sasia", "vlera", "netweight",
@@ -24,7 +26,17 @@ def lexo(emri: str) -> pd.DataFrame:
     return pd.read_csv(PROCESSED / emri, dtype={"kodi_hs10": str, "kodi_hs4": str, "kapitulli_hs": str},
                        keep_default_na=False, na_values=[""])
 
-def ruaj(df: pd.DataFrame, emri: str) -> None:
-    PROCESSED.mkdir(parents=True, exist_ok=True)
-    df.to_csv(PROCESSED / emri, index=False)
+def ruaj(df: pd.DataFrame, emri: str, dosja: Path = PROCESSED) -> None:
+    dosja.mkdir(parents=True, exist_ok=True)
+    df.to_csv(dosja / emri, index=False)
     print(f"  -> ruajtur {emri}: {df.shape[0]:,} rreshta x {df.shape[1]} kolona")
+
+def lexo_f2(emri: str) -> pd.DataFrame:
+    """Lexon një dalje të fazës 2 nga data/processed/faza2/."""
+    return pd.read_csv(FAZA2 / emri, dtype={"kodi_hs10": str, "kodi_hs4": str, "kapitulli_hs": str},
+                       keep_default_na=False, na_values=[""])
+
+def ruaj_figuren(fig, emri: str) -> None:
+    FIGURAT_F2.mkdir(parents=True, exist_ok=True)
+    fig.savefig(FIGURAT_F2 / emri, dpi=130, bbox_inches="tight")
+    print(f"  -> figura {emri}")

@@ -23,3 +23,4 @@ Thumbs.db
 data/processed/*.csv
 !data/processed/.gitkeep
 data/processed/*.png
+data/processed/faza2/
