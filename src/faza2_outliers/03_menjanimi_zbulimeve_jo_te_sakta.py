@@ -58,3 +58,26 @@ KATEGORITE = {
     "A1": ("anomali reale", "Çmim kontekstual i konfirmuar"),
     "A2": ("anomali reale", "Konsensus multivariat (≥ 3 metoda)"),
 }
+
+def main():
+    df = lexo("importet_final.csv")
+    df.insert(0, "id", np.arange(len(df)))
+    uni = lexo_f2("f2_flamujt_univariat.csv")
+    multi = lexo_f2("f2_flamujt_multivariat.csv")
+    assert (uni["id"] == df["id"]).all() and (multi["id"] == df["id"]).all()
+
+    # --- Sinjalet nga hapat 1 dhe 2
+    z_origjinal = uni[["z_origjinal_vlera", "z_origjinal_netweight", "z_origjinal_cmimi_per_kg"]].max(axis=1) == 1
+    mz_k = uni["mz_kontekstual_vlera"]
+    kontekst_mz = uni["mz_kontekstual_cmimi"] == 1
+    kontekst_g = uni["grubbs_kontekstual_cmimi"] == 1
+    votat = multi["votat"]
+    norma_tvsh = df["taksa_tvsh"] / (df["vlera"] + df["taksa_doganes"] + df["taksa_akcizes"])
+    taksa_mbi_vleren = df["norma_taksave"] > 1
+    tvsh_mbi_20 = norma_tvsh > 0.205
+    origjina_aq = df["kodi_vendit"] == "AQ"
+    
+    kandidat = (z_origjinal | kontekst_mz | kontekst_g | (votat >= 1)
+                | taksa_mbi_vleren | tvsh_mbi_20 | origjina_aq)
+    print(f"Kandidatë për outlier nga të gjitha metodat dhe kontrollet: {kandidat.sum():,} "
+          f"({kandidat.mean() * 100:.1f}% e rreshtave)\n")
