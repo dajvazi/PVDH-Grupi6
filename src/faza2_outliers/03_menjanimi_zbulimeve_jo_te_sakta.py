@@ -29,7 +29,6 @@ Daljet: faza2/importet_faza2.csv (dataseti i pastruar me flamuj, hyrja për hapi
         faza2/importet_per_vizualizim_f2.csv, f2_klasifikimi.csv, f2_gabimet_e_hequra.csv,
         f2_anomalite_reale.csv, f2_para_pas.csv; reports/faza2/03_*.png
 """
-
 import sys
 from pathlib import Path
 
@@ -59,6 +58,7 @@ KATEGORITE = {
     "A2": ("anomali reale", "Konsensus multivariat (≥ 3 metoda)"),
 }
 
+
 def main():
     df = lexo("importet_final.csv")
     df.insert(0, "id", np.arange(len(df)))
@@ -76,8 +76,113 @@ def main():
     taksa_mbi_vleren = df["norma_taksave"] > 1
     tvsh_mbi_20 = norma_tvsh > 0.205
     origjina_aq = df["kodi_vendit"] == "AQ"
-    
+
     kandidat = (z_origjinal | kontekst_mz | kontekst_g | (votat >= 1)
                 | taksa_mbi_vleren | tvsh_mbi_20 | origjina_aq)
     print(f"Kandidatë për outlier nga të gjitha metodat dhe kontrollet: {kandidat.sum():,} "
           f"({kandidat.mean() * 100:.1f}% e rreshtave)\n")
+
+    # --- Klasifikimi: rregulli i parë që përputhet vendos kategorinë
+    rregullat = [
+        ("G1", (df["vlera"] <= 1) & (mz_k < -PRAGU_MZ)),
+        ("G2", origjina_aq),
+        ("F1", df["kodi_hs4"] == "2716"),
+        ("F2", taksa_mbi_vleren & (df["ka_akcize"] == 1)),
+        ("F3", tvsh_mbi_20 & (df["vlera"] < 1)),
+        ("F7", (kontekst_mz | kontekst_g) & (mz_k > 0) & (df["netweight"] < 0.1)),
+        ("A1", kontekst_mz & kontekst_g),
+        ("F4", (df["taksa_totale"] == 0) & (votat >= 1)),
+        ("A2", votat >= PRAGU_VOTAT),
+        ("F5", z_origjinal),
+        ("F6", pd.Series(True, index=df.index)),
+    ]
+    kodi = pd.Series("", index=df.index)
+    for k, kushti in rregullat:
+        kodi = kodi.mask(kandidat & (kodi == "") & kushti, k)
+    df["kodi_zbulimit"] = kodi
+    df["grupi_zbulimit"] = kodi.map(lambda k: KATEGORITE[k][0] if k else "normal")
+    df["pershkrimi_zbulimit"] = kodi.map(lambda k: KATEGORITE[k][1] if k else "")
+    df["eshte_anomali"] = (df["grupi_zbulimit"] == "anomali reale").astype(int)
+    df["drejtimi_cmimit"] = np.select([mz_k > PRAGU_MZ, mz_k < -PRAGU_MZ],
+                                      ["shumë i lartë", "shumë i ulët"], "normal")
+    df["votat_multivariat"] = votat
+    df["mz_kontekstual"] = mz_k
+
+    klasifikimi = (df[kandidat].groupby(["grupi_zbulimit", "kodi_zbulimit", "pershkrimi_zbulimit"])
+                   .agg(rreshta=("id", "size"), vlera_mln_eur=("vlera", lambda s: s.sum() / 1e6))
+                   .reset_index().sort_values("kodi_zbulimit"))
+    klasifikimi["perqindja_e_kandidateve"] = (klasifikimi["rreshta"] / kandidat.sum() * 100).round(2)
+    klasifikimi["vlera_mln_eur"] = klasifikimi["vlera_mln_eur"].round(3)
+    print("Klasifikimi i kandidatëve:")
+    print(klasifikimi.to_string(index=False))
+    grupet = df[kandidat]["grupi_zbulimit"].value_counts()
+    print("\nSipas grupit:", grupet.to_dict())
+    print("  -> Shumica dërrmuese e 'outlier-ave' ishin zbulime jo të sakta; gabimet e vërteta janë pak,\n"
+          "     ndërsa anomalitë reale mbahen sepse janë pikërisht objekti i interesit (p.sh. nënvlerësim).\n")
+
+    # Shembuj për prezantim
+    kol = ["id", "emri_vendit", "kodi_hs4", "pershkrimi", "vlera", "netweight", "cmimi_per_kg",
+           "taksa_totale", "kodi_zbulimit"]
+    for k in ["G1", "F1", "F2", "A1"]:
+        print(f"Shembull {k} ({KATEGORITE[k][1]}):")
+        sh = df[df["kodi_zbulimit"] == k].sort_values("vlera", ascending=False)[kol].head(3)
+        print(sh.assign(pershkrimi=sh["pershkrimi"].str[:40]).to_string(index=False), "\n")
+
+    # --- Trajtimi
+    gabimet = df[df["kodi_zbulimit"] == "G1"]
+    ruaj(gabimet, "f2_gabimet_e_hequra.csv", FAZA2)
+    anomalite = df[df["eshte_anomali"] == 1].sort_values("mz_kontekstual", key=np.abs, ascending=False)
+    ruaj(anomalite, "f2_anomalite_reale.csv", FAZA2)
+    print("Anomalitë reale sipas drejtimit të çmimit:")
+    print(anomalite["drejtimi_cmimit"].value_counts().to_string())
+    print("Kapitujt HS me më shumë anomali reale:")
+    print(anomalite["emri_seksionit"].value_counts().head(5).to_string(), "\n")
+
+    pastruar = df[df["kodi_zbulimit"] != "G1"].copy()
+    pastruar.loc[pastruar["kodi_zbulimit"] == "G2", ["emri_vendit", "kontinenti"]] = "E panjohur"
+    print(f"Hiqen {len(gabimet):,} rreshta gabim (G1); korrigjohen {origjina_aq.sum()} rreshta (G2). "
+          f"Mbeten {len(pastruar):,} rreshta.")
+
+    # Ndikimi i heqjes së gabimeve: mesatarja është e ndjeshme, mediana jo (Java IX)
+    rreshta = []
+    for v in ["vlera", "cmimi_per_kg", "norma_taksave"]:
+        for emri, d in [("para", df), ("pas", pastruar)]:
+            rreshta.append({"variabla": v, "dataseti": emri, "N": len(d), "mesatarja": d[v].mean(),
+                            "mediana": d[v].median(), "devijimi_std": d[v].std(), "max": d[v].max()})
+    para_pas = pd.DataFrame(rreshta).round(4)
+    print("\nStatistikat para dhe pas heqjes së gabimeve:")
+    print(para_pas.to_string(index=False))
+    ruaj(para_pas, "f2_para_pas.csv", FAZA2)
+    ruaj(klasifikimi, "f2_klasifikimi.csv", FAZA2)
+    ruaj(pastruar, "importet_faza2.csv", FAZA2)
+
+    # Versioni për vizualizim (faza 3) me flamujt e fazës 2
+    viz = pd.read_csv(PROCESSED / "importet_per_vizualizim.csv", keep_default_na=False, na_values=[""],
+                      dtype={"kodi_hs10": str, "kodi_hs4": str, "kapitulli_hs": str})
+    assert len(viz) == len(df) and np.allclose(viz["vlera"], df["vlera"])
+    viz = viz.assign(eshte_anomali=df["eshte_anomali"], grupi_zbulimit=df["grupi_zbulimit"],
+                     drejtimi_cmimit=df["drejtimi_cmimit"])
+    viz = viz[df["kodi_zbulimit"] != "G1"]
+    if "kontinenti" in viz.columns:
+        viz.loc[viz["kodi_vendit"] == "AQ", "kontinenti"] = "E panjohur"
+    ruaj(viz, "importet_per_vizualizim_f2.csv", FAZA2)
+
+    # --- Figura: nga kandidatët te vendimet
+    fig, ax = plt.subplots(figsize=(10, 5))
+    ngjyrat = {"gabim": "#C44E52", "zbulim jo i saktë": "#8C8C8C", "anomali reale": "#DD8452"}
+    k_sort = klasifikimi.sort_values("rreshta")
+    ax.barh([f"{k}  {p}" for k, p in zip(k_sort["kodi_zbulimit"], k_sort["pershkrimi_zbulimit"])],
+            k_sort["rreshta"], color=k_sort["grupi_zbulimit"].map(ngjyrat))
+    ax.set_xscale("log")
+    for i, n in enumerate(k_sort["rreshta"]):
+        ax.text(n * 1.08, i, f"{n:,}", va="center", fontsize=9)
+    ax.set_xlabel("numri i rreshtave (shkallë log)")
+    ax.set_title(f"Klasifikimi i {kandidat.sum():,} kandidatëve: gabime, zbulime jo të sakta, anomali reale")
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(color=c, label=g) for g, c in ngjyrat.items()], loc="lower right")
+    ruaj_figuren(fig, "03_klasifikimi_kandidateve.png")
+    plt.close(fig)
+
+
+if __name__ == "__main__":
+    main()
