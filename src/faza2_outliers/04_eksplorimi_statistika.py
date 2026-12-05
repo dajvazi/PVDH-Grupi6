@@ -413,10 +413,49 @@ def g7_kontigjenca(df: pd.DataFrame) -> None:
     plt.close(fig)
 
 
+def g8_scatter(df: pd.DataFrame, n: int = 4000) -> None:
+    d = df[(df["vlera"] > 0) & (df["netweight"] > 0)]
+    normale = d[d["eshte_anomali"] == 0].sample(n, random_state=42)
+    anomali = d[d["eshte_anomali"] == 1]
+    fig, ax = plt.subplots(figsize=(8.5, 7))
+    ax.scatter(np.log10(normale["netweight"]), np.log10(normale["vlera"]), s=16, color=BLU_C, edgecolor=BLU_E,
+               linewidth=0.7)
+    ax.scatter(np.log10(anomali["netweight"]), np.log10(anomali["vlera"]), s=16, color=KUQ_C, edgecolor=KUQ_E,
+               linewidth=0.7)
+    ax.text(0.03, 0.97, "● anomali", transform=ax.transAxes, color=KUQ_E, fontsize=13, va="top")
+    ax.text(0.03, 0.91, "● import normal", transform=ax.transAxes, color=BLU_E, fontsize=13, va="top")
+    pa_numra(ax)
+    ax.set_title("8. Scatter multivariant: vlera – pesha")
+    ax.set_xlabel("pesha (shkallë log)  →", color=GRI)
+    ax.set_ylabel("vlera (shkallë log)  →", color=GRI)
+    vlerat(ax, [f"Import normal: mostër {n:,}", f"Anomali = {len(anomali):,}"], y0=-0.10, hapi=0.08)
+    ruaj_figuren(fig, "04_8_scatter_anomalite.png")
+    plt.close(fig)
+
+
+def g9_cosine(df: pd.DataFrame, n: int = 6) -> None:
+    top = df.groupby("emri_vendit")["vlera"].sum().nlargest(n).index
+    profili = df[df["emri_vendit"].isin(top)].pivot_table(index="emri_vendit", columns="seksioni_hs",
+                                                          values="vlera", aggfunc="sum", fill_value=0).loc[top]
+    P = profili.values / np.linalg.norm(profili.values, axis=1, keepdims=True)
+    emrat = [e.replace("Maqedonia E Veriut", "Maqedonia V.") for e in top]
+    cos = pd.DataFrame(P @ P.T, index=emrat, columns=emrat)
+    fig, ax = plt.subplots(figsize=(8, 8))
+    heatmap(ax, cos, "Blues", 0)
+    plt.setp(ax.get_xticklabels(), rotation=35, ha="right")
+    ax.set_title("9. Ngjashmëria cosine e partnerëve")
+    i, j = np.unravel_index(np.argmax(np.where(np.eye(n), -1, cos.values)), cos.shape)
+    a, b = np.unravel_index(np.argmin(cos.values), cos.shape)
+    vlerat(ax, [f"{emrat[a]} – {emrat[b]} = {cos.iloc[a, b]:.2f}  (mallra të ndryshme)",
+                f"{emrat[i]} – {emrat[j]} = {cos.iloc[i, j]:.2f}  (të dyja: karburante)"], y0=-0.20, hapi=0.08)
+    ruaj_figuren(fig, "04_9_ngjashmeria_cosine.png")
+    plt.close(fig)
+
+
 def grafiket(df: pd.DataFrame) -> None:
     print("Grafikët (një për secilën metodë):")
     for f in [g1_lokacioni, g2_skewness, g3_kurtosis, g4_boxplot, g5_pearson_spearman, g6_korrelacioni,
-              g7_kontigjenca]:
+              g7_kontigjenca, g8_scatter, g9_cosine]:
         f(df)
 
 
