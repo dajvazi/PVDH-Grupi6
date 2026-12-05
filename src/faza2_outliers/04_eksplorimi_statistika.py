@@ -321,9 +321,102 @@ def g4_boxplot(df: pd.DataFrame) -> None:
     plt.close(fig)
 
 
+def g5_pearson_spearman(df: pd.DataFrame) -> None:
+    fig, ax = plt.subplots(1, 2, figsize=(12, 6.3))
+    # a) vlera – pesha (shkallë log, që të shihen pikat)
+    d = df[(df["vlera"] > 0) & (df["netweight"] > 0)].sample(400, random_state=1)
+    lx, ly = np.log10(d["netweight"]), np.log10(d["vlera"])
+    ax[0].scatter(lx, ly, s=34, color=BLU_C, edgecolor=BLU_E, linewidth=0.9)
+    k, b = np.polyfit(lx, ly, 1)
+    xx = np.array([lx.min(), lx.max()])
+    ax[0].plot(xx, k * xx + b, "--", color=GRI, linewidth=2)
+    pa_numra(ax[0])
+    ax[0].set_title("5a. Vlera – Pesha")
+    ax[0].set_xlabel("pesha (shkallë log)  →", color=GRI)
+    ax[0].set_ylabel("vlera (shkallë log)  →", color=GRI)
+    vlerat(ax[0], [f"Pearson = {df['vlera'].corr(df['netweight']):.2f}",
+                   f"Spearman = {df['vlera'].corr(df['netweight'], method='spearman'):.2f}"], y0=-0.12)
+    # b) akciza – TVSH: pak ngarkesa të mëdha (outlier) e krijojnë Pearson-in e lartë
+    p = df["taksa_akcizes"].corr(df["taksa_tvsh"])
+    s = df["taksa_akcizes"].corr(df["taksa_tvsh"], method="spearman")
+    ekstreme = df.nlargest(12, "taksa_akcizes")
+    tjera = df[df["taksa_akcizes"] < df["taksa_akcizes"].quantile(0.995)].sample(400, random_state=1)
+    ax[1].scatter(tjera["taksa_tvsh"], tjera["taksa_akcizes"], s=34, color=BLU_C, edgecolor=BLU_E, linewidth=0.9)
+    ax[1].scatter(ekstreme["taksa_tvsh"], ekstreme["taksa_akcizes"], s=60, color=KUQ_C, edgecolor=KUQ_E,
+                  linewidth=1.2)
+    m = ekstreme.loc[ekstreme["taksa_akcizes"].idxmax()]
+    ax[1].text(m["taksa_tvsh"], m["taksa_akcizes"] * 1.04, "outlier: cigare, karburante", color=KUQ_E,
+               ha="right", va="bottom", fontsize=12)
+    k, b = np.polyfit(df["taksa_tvsh"], df["taksa_akcizes"], 1)
+    xx = np.array([0, df["taksa_tvsh"].max() * 0.8])
+    ax[1].plot(xx, k * xx + b, "--", color=GRI, linewidth=2)
+    ax[1].set_xlim(left=-df["taksa_tvsh"].max() * 0.03)
+    ax[1].set_ylim(bottom=-ekstreme["taksa_akcizes"].max() * 0.03, top=ekstreme["taksa_akcizes"].max() * 1.15)
+    pa_numra(ax[1])
+    ax[1].set_title("5b. Akciza – TVSH")
+    ax[1].set_xlabel("TVSH (€)  →", color=GRI)
+    ax[1].set_ylabel("akciza (€)  →", color=GRI)
+    vlerat(ax[1], [f"Pearson = {p:.2f}", f"Spearman = {s:.2f}"], y0=-0.12)
+    fig.tight_layout(w_pad=4)
+    ruaj_figuren(fig, "04_5_pearson_kundrejt_spearman.png")
+    plt.close(fig)
+
+
+def heatmap(ax, matrica, cmap, vmin) -> None:
+    sns.heatmap(matrica, annot=True, fmt=".2f", cmap=cmap, vmin=vmin, vmax=1, square=True, linewidths=3,
+                linecolor="white", cbar=False, annot_kws={"size": 14}, ax=ax)
+    ax.tick_params(axis="y", rotation=0)
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+
+
+def g6_korrelacioni(df: pd.DataFrame) -> None:
+    emrat = {"vlera": "Vlera", "netweight": "Pesha", "taksa_totale": "Taksa", "cmimi_per_kg": "Çmimi/kg"}
+    kor = df[list(emrat)].corr(method="spearman").rename(index=emrat, columns=emrat)
+    fig, ax = plt.subplots(figsize=(7.5, 7.5))
+    heatmap(ax, kor, matplotlib.colors.LinearSegmentedColormap.from_list(
+        "blu_kuq", ["#3f78bd", "#ffffff", "#c25757"]), -1)
+    ax.set_title("6. Matrica e korrelacionit (Spearman)")
+    vlerat(ax, [f"Vlera – Pesha = {kor.loc['Vlera', 'Pesha']:.2f}  (rriten bashkë)",
+                f"Pesha – Çmimi/kg = {kor.loc['Pesha', 'Çmimi/kg']:.2f}"], y0=-0.10)
+    ruaj_figuren(fig, "04_6_matrica_korrelacionit.png")
+    plt.close(fig)
+
+
+def g7_kontigjenca(df: pd.DataFrame) -> None:
+    kont = df["kontinenti"].value_counts()
+    kont = kont[kont >= 1000].index
+    d = df[df["kontinenti"].isin(kont)]
+    rendi_int = ["0%", "0-5%", "5-10%", ">10%"]
+    ct = pd.crosstab(d["kontinenti"], d["intervali_doganor"])[rendi_int]
+    chi2, p, _, _ = stats.chi2_contingency(ct)
+    v = np.sqrt(chi2 / (ct.values.sum() * (min(ct.shape) - 1)))
+    pj = ct.div(ct.sum(axis=1), axis=0).mul(100).sort_values("0%")
+    ngjyrat = ["#ffffff", "#e6f0fb", "#9fc3ea", "#1f5fa8"]
+    fig, ax = plt.subplots(figsize=(10, 6.5))
+    majtas = np.zeros(len(pj))
+    for k, c in zip(rendi_int, ngjyrat):
+        ax.barh(pj.index, pj[k], left=majtas, color=c, edgecolor=BLU_E, linewidth=1.2, height=0.6,
+                label=f"doganë {k}")
+        for i, val in enumerate(pj[k]):
+            if val >= 8:
+                ax.text(majtas[i] + val / 2, i, f"{val:.0f}%", ha="center", va="center", fontsize=11,
+                        color="white" if c == BLU_E else ZI)
+        majtas += pj[k].values
+    ax.set_xticks([])
+    ax.tick_params(axis="y", labelcolor=ZI)
+    ax.set_xlim(0, 100)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=4, frameon=False, fontsize=11)
+    ax.set_title("7. Kontigjenca: kontinenti × norma doganore", pad=36)
+    vlerat(ax, [f"χ² = {chi2:,.0f},  p ≈ 0", f"Cramér's V = {v:.2f}  (lidhje mesatare)"], y0=-0.06)
+    ruaj_figuren(fig, "04_7_kontigjenca_chi2.png")
+    plt.close(fig)
+
+
 def grafiket(df: pd.DataFrame) -> None:
     print("Grafikët (një për secilën metodë):")
-    for f in [g1_lokacioni, g2_skewness, g3_kurtosis, g4_boxplot]:
+    for f in [g1_lokacioni, g2_skewness, g3_kurtosis, g4_boxplot, g5_pearson_spearman, g6_korrelacioni,
+              g7_kontigjenca]:
         f(df)
 
 
