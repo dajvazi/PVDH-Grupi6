@@ -93,6 +93,19 @@ def skewness_log(df: pd.DataFrame) -> pd.DataFrame:
     ax.legend()
     ruaj_figuren(fig, "04_skewness_para_pas_log.png")
     plt.close(fig)
+
+    # Histogramet me KDE (Kernel Density Estimation): forma e shpërndarjes për çdo variabël
+    fig, ax = plt.subplots(2, 3, figsize=(15, 8))
+    for a, v, rr in zip(ax.ravel(), LOG, tab.itertuples()):
+        sns.histplot(df[v], bins=40, kde=True, color="steelblue", ax=a)
+        a.set_title(f"{v}\nskewness {rr.skewness_origjinal:.1f} → {rr.skewness_log:.2f}, "
+                    f"kurtosis {rr.kurtosis_log:.2f}")
+        a.set_xlabel("")
+        a.set_ylabel("Frekuenca")
+    fig.suptitle("Histogramet me KDE pas transformimit log1p (në titull: skewness origjinal → log)", y=1.01)
+    fig.tight_layout()
+    ruaj_figuren(fig, "04_histogramet_kde.png")
+    plt.close(fig)
     return tab
 
 
@@ -158,8 +171,16 @@ def multivariante(df: pd.DataFrame) -> dict:
         for b in baza[i + 1:]:
             rreshta.append({"çifti": f"{a} – {b}", "pearson_origjinal": pearson_origjinal.loc[a, b],
                             "pearson_log": pearson.loc[f"log_{a}", f"log_{b}"], "spearman": spearman.loc[a, b]})
-    krah = pd.DataFrame(rreshta).round(3).sort_values("spearman", ascending=False)
+    krah = pd.DataFrame(rreshta)
+    krah["diferenca_pearson_spearman"] = krah["pearson_origjinal"] - krah["spearman"]
+    krah = krah.round(3).sort_values("spearman", ascending=False)
     print(krah.to_string(index=False))
+    # Çifti me korrelacionin më të lartë: vetëm trekëndëshi i sipërm, që të mos merret diagonalja (= 1)
+    for emri, m in [("Pearson (log)", pearson), ("Spearman", spearman)]:
+        siper = m.where(np.triu(np.ones(m.shape), k=1).astype(bool))
+        cifti = siper.abs().stack().idxmax()
+        print(f"   Çifti me korrelacionin më të lartë sipas {emri}: {cifti[0]} – {cifti[1]} "
+              f"(r = {siper.loc[cifti]:.3f})")
     print("  -> Pearson mbi vlerat origjinale ndikohet nga disa pika ekstreme; Spearman (rangje) dhe Pearson\n"
           "     mbi log japin lidhje më të qëndrueshme, p.sh. vlera–pesha.\n")
 
@@ -180,8 +201,22 @@ def multivariante(df: pd.DataFrame) -> dict:
     sns.heatmap(spearman, annot=True, fmt=".2f", cmap="RdBu_r", vmin=-1, vmax=1, ax=ax[1])
     ax[1].set_title("Spearman (rangjet): robust ndaj outlier-ave")
     fig.tight_layout()
-    ruaj_figuren(fig, "04_korrelacioni_pearson_spearman.png")
+    
+    # Kovarianca kundrejt korrelacionit: i njëjti drejtim (shenja), shkallë e ndryshme.
+    # Kovarianca varet nga njësitë dhe diagonalja e saj është varianca; korrelacioni është
+    # kovarianca e standardizuar, r = Cov(X, Y) / (s_X · s_Y), në [−1, 1] me diagonale 1.
+    assert (np.sign(kov.round(6)) == np.sign(pearson.round(6))).all().all()
+    print("   Kovarianca dhe korrelacioni (log) kanë të njëjtën shenjë për çdo çift; kovarianca nuk ka kufi\n"
+          f"   (varianca e log_vlera = {kov.loc['log_vlera', 'log_vlera']:.2f}), korrelacioni është në [−1, 1].\n")
+    fig, ax = plt.subplots(1, 2, figsize=(14, 5.5))
+    sns.heatmap(kov, annot=True, fmt=".2f", cmap="coolwarm", center=0, ax=ax[0])
+    ax[0].set_title("Kovarianca (log): diagonalja = varianca, pa kufi")
+    sns.heatmap(pearson, annot=True, fmt=".2f", cmap="coolwarm", vmin=-1, vmax=1, ax=ax[1])
+    ax[1].set_title("Korrelacioni Pearson (log): i standardizuar në [−1, 1]")
+    fig.tight_layout()
+    ruaj_figuren(fig, "04_kovarianca_korrelacioni.png")
     plt.close(fig)
+    
     return {"kovarianca": kov.round(4).reset_index(names="variabla"),
             "korrelacioni_krahasim": krah, **tabelat}
 

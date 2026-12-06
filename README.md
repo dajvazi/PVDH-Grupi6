@@ -44,6 +44,12 @@ PVDH-Grupi6/
 │       ├── 05_diskretizimi_binarizimi.py
 │       ├── 06_transformimi_reduktimi.py
 │       └── main.py           # ekzekuton hapat 01–06 me radhë
+│   └── faza2_outliers/
+│       ├── 01_detektimi_univariat.py
+│       ├── 02_detektimi_multivariat.py
+│       ├── 03_menjanimi_zbulimeve_jo_te_sakta.py
+│       ├── 04_eksplorimi_statistika.py
+│       └── main.py           # ekzekuton hapat 01–04 me radhë
 └── requirements.txt
 ```
 
@@ -55,6 +61,7 @@ python -m venv .venv
 pip install -r requirements.txt
 
 python src/faza1_preprocesimi/main.py
+python src/faza2_outliers/main.py       # faza 2 (~40 sekonda), kërkon daljet e fazës 1
 ```
 
 Ekzekutimi zgjat disa minuta. Të gjitha daljet ruhen në `data/processed/`. Çdo skriptë mund të ekzekutohet edhe veçmas, me kusht që të jenë ekzekutuar hapat para saj.
@@ -100,9 +107,83 @@ Ekzekutimi zgjat disa minuta. Të gjitha daljet ruhen në `data/processed/`. Çd
 - Outlier-at **nuk janë hequr** në fazën 1, sepse detektimi i tyre është detyrë e fazës 2. Kolonat `z_*` janë gati për metodën statistikore (\|z\| > 3).
 - `norma_taksave` ka vlera ekstreme (maksimumi 26,829), te mallrat me vlerë të deklaruar shumë të vogël. Është kandidat për "zbulime jo të sakta".
 
+## Faza 2: Detektimi i përjashtuesve, mënjanimi i zbulimeve jo të sakta, eksplorimi
+
+Ideja kryesore: **jo çdo outlier është gabim, dhe jo çdo "outlier" që gjen një metodë është outlier i vërtetë.** Prandaj faza ka tri pjesë: (1) detektimi me disa metoda, (2) klasifikimi i çdo kandidati si *gabim*, *zbulim jo i saktë* ose *anomali reale*, dhe (3) eksplorimi i datasetit të pastruar.
+
+| Hapi | Kërkesa e detyrës | Çfarë bëhet |
+|---|---|---|
+| **01** | Detektimi univariat | z-score (\|z\| > 3) dhe IQR (Tukey 1.5·IQR), mbi vlerat origjinale dhe mbi log. z-score i modifikuar me MAD (\|Mz\| > 3.5). Testi i Grubbs-it (iterativ, α = 0.05), i verifikuar me shembullin e ligjëratës (G = 2.77 > 2.29). **Anomali kontekstuale:** çmimi/kg krahasohet vetëm me mallrat e të njëjtit kod HS4 |
+| **02** | Detektimi multivariat | Mbi log(vlera), log(pesha) dhe log(taksa), metoda nga të katër familjet: **Mahalanobis** (D² > χ²₃,₀.₉₉₉ = 16.27), **k-NN** (distanca deri te fqinji i 10-të), **LOF** (k = 20), **K-Means** (distanca deri te qendra), si dhe **Isolation Forest** dhe **One-class SVM**. Votimi ndërmjet metodave dhe përputhja e tyre me ngjashmërinë Jaccard |
+| **03** | Mënjanimi i zbulimeve jo të sakta | Çdo kandidat klasifikohet me rregulla të shpjegueshme (tabela më poshtë). Gabimet hiqen ose korrigjohen, zbulimet jo të sakta kthehen në normale, anomalitë reale mbahen me flamur |
+| **04** | Eksplorimi: statistika përmbledhëse dhe multivariante | Mesatarja, mesatarja e prerë, mediana, moda, percentilet, varianca, IQR, MAD, skewness/kurtosis (para dhe pas log), histogramet me KDE. Përmbledhje sipas kontinentit, bllokut BE/CEFTA, seksionit HS dhe muajit. Kovarianca kundrejt korrelacionit, Pearson kundrejt Spearman (çifti më i lidhur), χ² dhe Cramér's V, matrica scatter. Ngjashmëria e partnerëve: cosine, Jaccard, SMC, L1/L2/L∞ |
+
+### Rezultatet kryesore
+
+**1. Skewness-i i bën metodat klasike të pavlefshme mbi të dhënat origjinale.** `vlera` ka skewness 46.6, prandaj IQR mbi vlerat origjinale shënon **38,892** "outlier-a" (15% e rreshtave). Pas log1p (skewness −0.12) mbeten **195**. Testi i Grubbs-it nuk gjen asnjë muaj outlier (N = 12) dhe asnjë vend outlier (log i vlerës vjetore, N = 203).
+
+**2. Konteksti ka rëndësi.** Një çmim prej 50 €/kg është normal për telefona, por absurd për çimento. Brenda grupeve HS4 gjenden **4,510** anomali çmimi (Mz) dhe **1,169** me Grubbs; **1,131** i gjejnë të dyja metodat.
+
+**3. Metodat multivariate nuk pajtohen shumë mes vete** (Jaccard 0.00–0.38), sepse secila e përkufizon ndryshe "të ndryshmen". LOF gjen anomali *lokale* në zona të dendura dhe pothuajse nuk mbivendoset me të tjerat. Prandaj vendimi merret me **konsensus**: rreshtat që i shënojnë ≥ 3 nga 6 metodat (1,673). Mahalanobis gjen 6,727 pika që nuk janë ekstreme në asnjë veti, por shkojnë kundër korrelacionit.
+
+**4. Klasifikimi i 18,691 kandidatëve (7.3% e rreshtave):**
+
+| Kodi | Grupi | Arsyeja | Rreshta | Trajtimi |
+|---|---|---|---:|---|
+| G1 | gabim | Vlerë simbolike: ≤ 1 € dhe çmimi/kg shumë nën normalen e mallit (p.sh. frigorifer 80 kg për 0.01 €, liker me vlerë 0.01 € dhe taksa 268 €) | 246 | **hiqet** |
+| G2 | gabim | Origjinë e pamundshme: Antarktika (AQ) | 4 | **korrigjohet** në "E panjohur" |
+| F1 | zbulim jo i saktë | Energjia elektrike (HS 2716) deklarohet në MWh, jo në kg, prandaj çmimi/kg del 13 mln € | 86 | mbetet normal |
+| F2 | zbulim jo i saktë | Akciza specifike për njësi (duhan, pije, karburante, qese plastike): taksat > vlera janë ligjore | 428 | mbetet normal |
+| F3 | zbulim jo i saktë | TVSH > 20% vetëm nga rrumbullakimi në cent te vlerat < 1 € | 12 | mbetet normal |
+| F4 | zbulim jo i saktë | Taksa = 0 (mallra të liruara): grupi te log(taksa) = 0 shkel supozimin e normalitetit të Mahalanobis-it | 7,889 | mbetet normal |
+| F5 | zbulim jo i saktë | Transaksion i madh por konsistent (vetëm z-score origjinal; çmimi dhe taksat normale) | 614 | mbetet normal |
+| F6 | zbulim jo i saktë | I pakonfirmuar: e shënon vetëm një metodë, pa konsensus | 7,540 | mbetet normal |
+| F7 | zbulim jo i saktë | Pesha < 0.1 kg: çmimi/kg i fryrë nga emëruesi i vogël | 365 | mbetet normal |
+| A1 | anomali reale | Çmim kontekstual i konfirmuar nga Mz **dhe** Grubbs brenda HS4 | 811 | mbetet, `eshte_anomali = 1` |
+| A2 | anomali reale | Konsensus multivariat (≥ 3 metoda) | 696 | mbetet, `eshte_anomali = 1` |
+
+Pra **90% e kandidatëve ishin zbulime jo të sakta**. Vetëm 250 rreshta ishin gabime të vërteta, ndërsa 1,507 anomali reale (p.sh. 144 importe me çmim shumë nën normalen e mallit, të dyshuara për nënvlerësim) mbahen, sepse janë pikërisht objekti i interesit (Java VI: anomalitë nga "një klasë tjetër" nuk fshihen).
+
+**5. Ndikimi i heqjes së gabimeve:** heqja e 246 rreshtave (0.1%) e ul devijimin standard të `norma_taksave` nga **53.14 në 0.14**, ndërsa mediana mbetet 0.267. Mesatarja dhe devijimi std janë të ndjeshme ndaj gabimeve, mediana jo.
+
+**6. Eksplorimi:**
+- Importi tipik është shumë më i vogël se mesatarja: mediana 1,382 €, mesatarja e prerë 10% 5,280 €, mesatarja 27,495 €.
+- BE dhe CEFTA paguajnë normë doganore mesatare 3.8% dhe 1.1%, kundrejt 7.1% për vendet e tjera (MSA/CEFTA). Lidhja kontinent × interval doganor: χ² = 62,360, Cramér's V = 0.29.
+- Çifti më i lidhur është vlera–pesha (Pearson mbi log 0.86, Spearman 0.87). Kovarianca dhe korrelacioni kanë gjithmonë të njëjtën shenjë, por vetëm korrelacioni është i krahasueshëm ndërmjet çifteve, sepse kovarianca varet nga shkalla e variablave.
+- Pearson mbi vlerat origjinale mashtron: akciza–TVSH r = 0.89 (nga disa ngarkesa cigaresh dhe karburanti), ndërsa Spearman jep 0.15. Vlera–pesha: Pearson 0.56, Spearman 0.87.
+- Struktura e importit (cosine sipas seksionit HS): Shqipëria, Greqia, Maqedonia e Veriut dhe India janë shumë të ngjashme (0.86–0.99, të dominuara nga karburantet dhe energjia), ndërsa Gjermania dallon nga to (0.05–0.12). Sipas Jaccard-it të produkteve HS4, Gjermania, Turqia, Kina dhe Italia eksportojnë gamën më të gjerë të përbashkët (0.73–0.77).
+
+### Daljet (`data/processed/faza2/`, figurat në `reports/faza2/`)
+
+| Skedari | Përmbajtja |
+|---|---|
+| `importet_faza2.csv` | Dataseti pa gabimet G1, me kolonat `kodi_zbulimit`, `grupi_zbulimit`, `eshte_anomali`, `drejtimi_cmimit`, `votat_multivariat` |
+| `importet_per_vizualizim_f2.csv` | **Hyrja për fazën 3**: kolonat e vizualizimit + flamujt e anomalive |
+| `f2_flamujt_univariat.csv`, `f2_flamujt_multivariat.csv` | Flamujt dhe rezultatet (score) për çdo metodë dhe çdo rresht |
+| `f2_univariat_krahasimi.csv`, `f2_grubbs_*.csv`, `f2_multivariat_*.csv` | Krahasimi i metodave, hapat e Grubbs-it, Jaccard ndërmjet metodave |
+| `f2_klasifikimi.csv`, `f2_gabimet_e_hequra.csv`, `f2_anomalite_reale.csv`, `f2_para_pas.csv` | Klasifikimi i kandidatëve, listat dhe statistikat para dhe pas |
+| `f2_stat_*.csv` | Statistikat përmbledhëse, skewness, kategorike, sipas grupeve, kovarianca, korrelacionet, χ², ngjashmëria e vendeve |
+
+| Figura | Çfarë tregon |
+|---|---|
+| `01_skewness_dhe_zscore.png` | Pse z-score mbi vlerat origjinale nuk funksionon |
+| `01_kontekstual_cmimi.png` | Çmimi/kg sipas HS4: secili mall ka normalen e vet |
+| `02_multivariat_scatter.png` | Outlier-at sipas numrit të metodave; Mahalanobis dhe vija taksa = 0 |
+| `02_jaccard_metodat.png` | Përputhja ndërmjet 6 metodave |
+| `03_klasifikimi_kandidateve.png` | Gabime / zbulime jo të sakta / anomali reale |
+| `04_skewness_para_pas_log.png`, `04_histogramet_kde.png` | Skewness para/pas log; histogramet me KDE me skewness dhe kurtosis |
+| `04_boxplot_kontinentet.png` | Shpërndarja e vlerës sipas kontinentit |
+| `04_korrelacioni_pearson_spearman.png`, `04_kovarianca_korrelacioni.png` | Pearson kundrejt Spearman; kovarianca kundrejt korrelacionit |
+| `04_matrica_scatter.png` | Matrica e grafikëve të shpërndarjes (4 veti), normal kundrejt anomalive reale |
+| `04_ngjashmeria_vendeve.png` | Cosine dhe Jaccard ndërmjet 10 partnerëve kryesorë |
+
+### Shënime për fazën 3
+
+- Përdorni `data/processed/faza2/importet_per_vizualizim_f2.csv`: gabimet janë hequr dhe kolonat `eshte_anomali` / `drejtimi_cmimit` mund të përdoren si filtra në Power BI / Tableau.
+
 ## Fazat e projektit
 
 - [x] **Faza 1:** Para-procesimi (15%)
-- [ ] **Faza 2:** Detektimi i përjashtuesve, mënjanimi i zbulimeve jo të sakta, eksplorimi (10%)
+- [x] **Faza 2:** Detektimi i përjashtuesve, mënjanimi i zbulimeve jo të sakta, eksplorimi (10%)
 - [ ] **Faza 3:** Vizualizimi statik, interaktiv dhe shumëdimensional (Power BI / Tableau) (5%)
 
