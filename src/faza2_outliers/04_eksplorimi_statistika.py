@@ -83,31 +83,6 @@ def skewness_log(df: pd.DataFrame) -> pd.DataFrame:
     print(tab.to_string(index=False))
     print("  -> Akciza mbetet e shtrembër edhe pas log-ut, sepse 97% e rreshtave kanë akcizë 0 (pik në zero).\n")
 
-    fig, ax = plt.subplots(figsize=(9, 4))
-    x = np.arange(len(baza))
-    ax.bar(x - 0.2, tab["skewness_origjinal"].clip(upper=130), 0.4, label="origjinale", color="#C44E52")
-    ax.bar(x + 0.2, tab["skewness_log"], 0.4, label="log1p", color="#55A868")
-    ax.set_yscale("symlog")
-    ax.set_xticks(x, baza, rotation=20)
-    ax.axhline(0, color="black", linewidth=0.8)
-    ax.set_ylabel("skewness (shkallë symlog)")
-    ax.set_title("Skewness para dhe pas transformimit logaritmik")
-    ax.legend()
-    ruaj_figuren(fig, "04_skewness_para_pas_log.png")
-    plt.close(fig)
-
-    # Histogramet me KDE (Kernel Density Estimation): forma e shpërndarjes për çdo variabël
-    fig, ax = plt.subplots(2, 3, figsize=(15, 8))
-    for a, v, rr in zip(ax.ravel(), LOG, tab.itertuples()):
-        sns.histplot(df[v], bins=40, kde=True, color="steelblue", ax=a)
-        a.set_title(f"{v}\nskewness {rr.skewness_origjinal:.1f} → {rr.skewness_log:.2f}, "
-                    f"kurtosis {rr.kurtosis_log:.2f}")
-        a.set_xlabel("")
-        a.set_ylabel("Frekuenca")
-    fig.suptitle("Histogramet me KDE pas transformimit log1p (në titull: skewness origjinal → log)", y=1.01)
-    fig.tight_layout()
-    ruaj_figuren(fig, "04_histogramet_kde.png")
-    plt.close(fig)
     return tab
 
 
@@ -187,28 +162,12 @@ def multivariante(df: pd.DataFrame) -> dict:
         tabelat[f"{a}_x_{b}"] = ct.reset_index()
     print()
 
-    fig, ax = plt.subplots(1, 2, figsize=(13, 5))
-    sns.heatmap(pearson_origjinal, annot=True, fmt=".2f", cmap="RdBu_r", vmin=-1, vmax=1, ax=ax[0])
-    ax[0].set_title("Pearson mbi vlerat origjinale")
-    sns.heatmap(spearman, annot=True, fmt=".2f", cmap="RdBu_r", vmin=-1, vmax=1, ax=ax[1])
-    ax[1].set_title("Spearman (rangjet): robust ndaj outlier-ave")
-    fig.tight_layout()
-    
     # Kovarianca kundrejt korrelacionit: i njëjti drejtim (shenja), shkallë e ndryshme.
     # Kovarianca varet nga njësitë dhe diagonalja e saj është varianca; korrelacioni është
     # kovarianca e standardizuar, r = Cov(X, Y) / (s_X · s_Y), në [−1, 1] me diagonale 1.
     assert (np.sign(kov.round(6)) == np.sign(pearson.round(6))).all().all()
     print("   Kovarianca dhe korrelacioni (log) kanë të njëjtën shenjë për çdo çift; kovarianca nuk ka kufi\n"
           f"   (varianca e log_vlera = {kov.loc['log_vlera', 'log_vlera']:.2f}), korrelacioni është në [−1, 1].\n")
-    fig, ax = plt.subplots(1, 2, figsize=(14, 5.5))
-    sns.heatmap(kov, annot=True, fmt=".2f", cmap="coolwarm", center=0, ax=ax[0])
-    ax[0].set_title("Kovarianca (log): diagonalja = varianca, pa kufi")
-    sns.heatmap(pearson, annot=True, fmt=".2f", cmap="coolwarm", vmin=-1, vmax=1, ax=ax[1])
-    ax[1].set_title("Korrelacioni Pearson (log): i standardizuar në [−1, 1]")
-    fig.tight_layout()
-    ruaj_figuren(fig, "04_kovarianca_korrelacioni.png")
-    plt.close(fig)
-    
     return {"kovarianca": kov.round(4).reset_index(names="variabla"),
             "korrelacioni_krahasim": krah, **tabelat}
 
@@ -507,10 +466,53 @@ def g9_cosine(df: pd.DataFrame, n: int = 6) -> None:
     plt.close(fig)
 
 
+def g10_histogramet_kde(df: pd.DataFrame) -> None:
+    # Histogram me KDE (Kernel Density Estimation): vija tregon formën e shpërndarjes
+    emrat = {"log_vlera": "Vlera", "log_netweight": "Pesha", "log_taksa_tvsh": "TVSH",
+             "log_cmimi_per_kg": "Çmimi/kg"}
+    fig, ax = plt.subplots(2, 2, figsize=(12, 10))
+    for a, (v, emri) in zip(ax.ravel(), emrat.items()):
+        sns.histplot(df[v], bins=40, kde=True, color=BLU_E, facecolor=BLU_C, edgecolor=BLU_E, linewidth=0.8,
+                     line_kws={"linewidth": 2.5}, ax=a)
+        pa_numra(a)
+        a.set_title(f"{emri} (log)")
+        a.set_xlabel("")
+        a.set_ylabel("Frekuenca", color=GRI)
+        vlerat(a, [f"Skewness = {df[v].skew():.2f}   Kurtosis = {df[v].kurt():.2f}"], y0=-0.06)
+    fig.suptitle("10. Histogramet me KDE (pas log)", fontweight="bold", fontsize=16)
+    fig.tight_layout(h_pad=4, w_pad=3)
+    ruaj_figuren(fig, "04_10_histogramet_kde.png")
+    plt.close(fig)
+
+
+def g11_kovarianca_korrelacioni(df: pd.DataFrame) -> None:
+    # Kovarianca: Cov(X, Y) = Σ(Xi − X̄)(Yi − Ȳ) / (n − 1), pa kufi, diagonalja = varianca.
+    # Korrelacioni: r = Cov(X, Y) / (sX · sY), në [−1, 1], diagonalja = 1.
+    emrat = {"log_vlera": "Vlera", "log_netweight": "Pesha", "log_taksa_tvsh": "TVSH",
+             "log_cmimi_per_kg": "Çmimi/kg"}
+    d = df[list(emrat)].rename(columns=emrat)
+    kov, kor = d.cov(), d.corr(method="pearson")
+    ngjyrat = matplotlib.colors.LinearSegmentedColormap.from_list("blu_kuq", ["#3f78bd", "#ffffff", "#c25757"])
+    fig, ax = plt.subplots(1, 2, figsize=(14, 7.5))
+    m = kov.abs().max().max()
+    for a, mat, kufi in [(ax[0], kov, m), (ax[1], kor, 1)]:
+        sns.heatmap(mat, annot=True, fmt=".2f", cmap=ngjyrat, vmin=-kufi, vmax=kufi, square=True, linewidths=3,
+                    linecolor="white", cbar=False, annot_kws={"size": 14}, ax=a)
+        a.tick_params(axis="y", rotation=0)
+    ax[0].set_title("11a. Kovarianca (log)")
+    ax[1].set_title("11b. Korrelacioni Pearson (log)")
+    vlerat(ax[0], ["Diagonalja = varianca", "Pa kufi, varet nga njësitë"], y0=-0.08)
+    vlerat(ax[1], ["Diagonalja = 1", "Gjithmonë nga −1 deri +1"], y0=-0.08)
+    fig.tight_layout(w_pad=5)
+    ruaj_figuren(fig, "04_11_kovarianca_korrelacioni.png")
+    plt.close(fig)
+
+
 def grafiket(df: pd.DataFrame) -> None:
     print("Grafikët (një për secilën metodë):")
     for f in [g1_lokacioni, g2_skewness, g3_kurtosis, g4_boxplot, g5_pearson_spearman, g6_korrelacioni,
-              g7_kontigjenca, g8_scatter, g9_cosine]:
+              g7_kontigjenca, g8_scatter, g9_cosine, g10_histogramet_kde,
+              g11_kovarianca_korrelacioni]:
         f(df)
 
 
