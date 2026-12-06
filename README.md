@@ -171,11 +171,15 @@ Pra **90% e kandidatëve ishin zbulime jo të sakta**. Vetëm 250 rreshta ishin 
 | `02_multivariat_scatter.png` | Outlier-at sipas numrit të metodave; Mahalanobis dhe vija taksa = 0 |
 | `02_jaccard_metodat.png` | Përputhja ndërmjet 6 metodave |
 | `03_klasifikimi_kandidateve.png` | Gabime / zbulime jo të sakta / anomali reale |
-| `04_skewness_para_pas_log.png`, `04_histogramet_kde.png` | Skewness para/pas log; histogramet me KDE me skewness dhe kurtosis |
-| `04_boxplot_kontinentet.png` | Shpërndarja e vlerës sipas kontinentit |
-| `04_korrelacioni_pearson_spearman.png`, `04_kovarianca_korrelacioni.png` | Pearson kundrejt Spearman; kovarianca kundrejt korrelacionit |
-| `04_matrica_scatter.png` | Matrica e grafikëve të shpërndarjes (4 veti), normal kundrejt anomalive reale |
-| `04_ngjashmeria_vendeve.png` | Cosine dhe Jaccard ndërmjet 10 partnerëve kryesorë |
+| `04_1_lokacioni_mesatarja_mediana.png` | Mesatarja kundrejt medianës: pse mediana përshkruan më mirë importin tipik |
+| `04_2_skewness_para_pas_log.png`, `04_10_histogramet_kde.png` | Skewness para/pas log; histogramet me KDE me skewness dhe kurtosis |
+| `04_3_kurtosis.png` | Kurtosis: bishtat e rëndë dhe krahasimi me shpërndarjen normale |
+| `04_4_boxplot_iqr_kontinentet.png` | Boxplot dhe IQR sipas kontinentit |
+| `04_5_pearson_kundrejt_spearman.png`, `04_6_matrica_korrelacionit.png` | Pearson kundrejt Spearman; matrica e korrelacionit |
+| `04_11_kovarianca_korrelacioni.png` | Kovarianca kundrejt korrelacionit |
+| `04_7_kontigjenca_chi2.png` | Tabela e kontigjencës dhe testi χ² |
+| `04_8_scatter_anomalite.png` | Scatter multivariant: normal kundrejt anomalive reale |
+| `04_9_ngjashmeria_cosine.png` | Ngjashmëria cosine ndërmjet partnerëve kryesorë |
 
 ### Shënime për fazën 3
 
