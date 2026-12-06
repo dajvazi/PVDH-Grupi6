@@ -9,10 +9,9 @@ ndjeshme ndaj gabimeve (Java IX).
   3. Atributet kategorike: frekuenca dhe moda
   4. Përmbledhje sipas grupeve: kontinenti, blloku tregtar, seksioni HS, muaji, anomali/normal
   5. Multivariante: kovarianca, korrelacioni Pearson dhe Spearman, tabelat e kontigjencës me χ²
-  6. Matrica e grafikëve të shpërndarjes (scatter matrix) për 4 vetitë kryesore, normal kundrejt anomalisë
-  7. Ngjashmëria e vendeve partnere: cosine (struktura e importit sipas seksionit HS),
-     Jaccard dhe SMC (bashkësia e produkteve HS4), distancat L1, L2, L∞ (Java VIII–IX)
-
+  6. Ngjashmëria e vendeve partnere: cosine, Jaccard, SMC, distancat L1, L2, L∞ (vetëm në konsolë)
+  7. Grafikë: një grafik i thjeshtë për secilën metodë (lokacioni, skewness, kurtosis, boxplot/IQR,
+     Pearson vs Spearman, matrica e korrelacionit, kontigjenca + χ², scatter me anomalitë, cosine)
 Hyrja:  data/processed/faza2/importet_faza2.csv
 Daljet: data/processed/faza2/f2_stat_*.csv; reports/faza2/04_*.png
 """
@@ -20,6 +19,9 @@ import sys
 from pathlib import Path
 
 import matplotlib
+import matplotlib.colors
+import matplotlib.font_manager
+import matplotlib.ticker
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -144,16 +146,6 @@ def sipas_grupeve(df: pd.DataFrame) -> dict:
     print("\n   Anomalitë reale kundrejt rreshtave normalë:")
     print(rezultate["eshte_anomali"].to_string(index=False), "\n")
 
-    fig, ax = plt.subplots(figsize=(10, 4.5))
-    rendi = df.groupby("kontinenti")["log_vlera"].median().sort_values(ascending=False).index
-    rendi = [k for k in rendi if (df["kontinenti"] == k).sum() >= 30]
-    sns.boxplot(data=df[df["kontinenti"].isin(rendi)], x="kontinenti", y="log_vlera", order=rendi,
-                fliersize=1, ax=ax, color="#8DA0CB")
-    ax.set_ylabel("log(1 + vlera €)")
-    ax.set_xlabel("")
-    ax.set_title("Shpërndarja e vlerës së deklaratës sipas kontinentit (kontinente me ≥ 30 rreshta)")
-    ruaj_figuren(fig, "04_boxplot_kontinentet.png")
-    plt.close(fig)
     return rezultate
 
 
@@ -221,22 +213,6 @@ def multivariante(df: pd.DataFrame) -> dict:
             "korrelacioni_krahasim": krah, **tabelat}
 
 
-def matrica_scatter(df: pd.DataFrame, n: int = 6000) -> None:
-    """Vizualizim multivariant: çdo çift vetish (log) në një grafik, me anomalitë reale të theksuara."""
-    vetite = ["log_vlera", "log_netweight", "log_taksa_tvsh", "log_cmimi_per_kg"]
-    normale = df[df["eshte_anomali"] == 0].sample(n, random_state=42)
-    d = pd.concat([normale, df[df["eshte_anomali"] == 1]])[vetite + ["eshte_anomali"]].dropna()
-    d["eshte_anomali"] = d["eshte_anomali"].map({0: "normal (mostër)", 1: "anomali reale"})
-    g = sns.pairplot(d, vars=vetite, hue="eshte_anomali", corner=True, diag_kind="kde",
-                     palette={"normal (mostër)": "#8C8C8C", "anomali reale": "#DD8452"},
-                     plot_kws={"s": 6, "alpha": 0.5, "linewidth": 0}, height=2.4)
-    g.figure.suptitle("Matrica e grafikëve të shpërndarjes (log): normal kundrejt anomalive reale", y=1.02)
-    ruaj_figuren(g.figure, "04_matrica_scatter.png")
-    plt.close(g.figure)
-    print(f"6) Matrica scatter: {len(normale):,} rreshta normalë (mostër) dhe "
-          f"{(df['eshte_anomali'] == 1).sum():,} anomali reale.\n")
-
-
 def ngjashmeria_vendeve(df: pd.DataFrame, n: int = 10) -> dict:
     top = df.groupby("emri_vendit")["vlera"].sum().nlargest(n).index
     d = df[df["emri_vendit"].isin(top)]
@@ -274,19 +250,268 @@ def ngjashmeria_vendeve(df: pd.DataFrame, n: int = 10) -> dict:
           "   më i lartë sepse numëron edhe përputhjet 0–0: kodet HS4 që asnjëri nga dy vendet nuk i eksporton\n"
           f"   (nga {B.shape[1]} kode gjithsej). Për të dhëna të rralla binare, Jaccard është masa e duhur.\n")
 
-    fig, ax = plt.subplots(1, 2, figsize=(15, 6))
-    sns.heatmap(cosine, annot=True, fmt=".2f", cmap="viridis", vmin=0, vmax=1, ax=ax[0])
-    ax[0].set_title("Cosine: struktura e importit sipas seksionit HS")
-    sns.heatmap(jaccard, annot=True, fmt=".2f", cmap="viridis", vmin=0, vmax=1, ax=ax[1])
-    ax[1].set_title("Jaccard: bashkësia e produkteve HS4 të importuara")
-    for a in ax:
-        a.set_xlabel("")
-        a.set_ylabel("")
-    fig.tight_layout()
-    ruaj_figuren(fig, "04_ngjashmeria_vendeve.png")
-    plt.close(fig)
     return {"cosine": cosine.round(3).reset_index(), "jaccard": jaccard.round(3).reset_index(),
             "smc": smc.round(3).reset_index(), "ciftet": ciftet}
+
+
+# ---------------------------------------------------------------------------------------------
+# GRAFIKËT: një grafik i thjeshtë për secilën metodë, në stilin e diagrameve shpjeguese
+# (sfond i bardhë, boshte gri pa rrjetë, rrathë blu të çelët, outlier-at me të kuqe,
+#  vlerat kryesore me shkronja të mëdha poshtë grafikut)
+# ---------------------------------------------------------------------------------------------
+BLU_C, BLU_E, GRI, ZI = "#e6f0fb", "#1f5fa8", "#808080", "#1a1a1a"
+KUQ_C, KUQ_E = "#fbe3e3", "#a83232"
+_FONTET = {f.name for f in matplotlib.font_manager.fontManager.ttflist}
+plt.rcParams.update({"font.family": [f for f in ["Segoe UI", "Inter", "DejaVu Sans"] if f in _FONTET], "font.size": 12,
+                     "axes.spines.top": False, "axes.spines.right": False,
+                     "axes.edgecolor": GRI, "axes.linewidth": 1.6, "axes.titleweight": "bold",
+                     "axes.titlesize": 15, "axes.titlepad": 14, "xtick.color": "#555555",
+                     "ytick.color": "#555555", "xtick.major.size": 0, "ytick.major.size": 0,
+                     "xtick.minor.size": 0, "ytick.minor.size": 0, "savefig.facecolor": "white"})
+
+
+def euro(x, _=None) -> str:
+    if abs(x) >= 1e6:
+        return f"{x / 1e6:g} mln"
+    if abs(x) >= 1e3:
+        return f"{x / 1e3:g} mijë"
+    return f"{x:g}"
+
+
+def pa_numra(ax) -> None:
+    ax.set_xticks([])
+    ax.set_yticks([])
+
+
+def vlerat(ax, rreshta, y0: float = -0.10, hapi: float = 0.10) -> None:
+    """Vlerat kryesore poshtë grafikut; rreshti i fundit me shkronja të trasha."""
+    for i, t in enumerate(rreshta):
+        ax.text(0.5, y0 - i * hapi, t, transform=ax.transAxes, ha="center", va="top", fontsize=15,
+                color=ZI, fontweight="bold" if i == len(rreshta) - 1 else "normal")
+
+
+def histogram(ax, x, bins, kuq=False) -> None:
+    ax.hist(x, bins=bins, color=KUQ_C if kuq else BLU_C, edgecolor=KUQ_E if kuq else BLU_E, linewidth=0.8)
+
+
+def g1_lokacioni(df: pd.DataFrame) -> None:
+    x = df["vlera"]
+    mes, prere, med = x.mean(), stats.trim_mean(x, 0.1), x.median()
+    fig, ax = plt.subplots(figsize=(7.5, 6.5))
+    ax.bar([0, 1, 2], [mes, prere, med], width=0.55, color=[KUQ_C, BLU_C, BLU_C],
+           edgecolor=[KUQ_E, BLU_E, BLU_E], linewidth=1.6)
+    ax.set_xticks([0, 1, 2], ["Mesatarja", "Mesatarja e prerë 10%", "Mediana"], fontsize=12, color=ZI)
+    ax.set_yticks([])
+    ax.text(0, mes * 0.5, "ngrihet nga\nimportet\ne mëdha", ha="center", va="center", color=KUQ_E, fontsize=12)
+    ax.set_title("1. Lokacioni: sa është importi tipik?")
+    vlerat(ax, [f"Mesatarja = {mes:,.0f} €", f"Mesatarja e prerë 10% = {prere:,.0f} €",
+                f"Mediana = {med:,.0f} €"], y0=-0.12)
+    ruaj_figuren(fig, "04_1_lokacioni_mesatarja_mediana.png")
+    plt.close(fig)
+
+
+def g2_skewness(df: pd.DataFrame) -> None:
+    x = df["vlera"]
+    fig, ax = plt.subplots(1, 2, figsize=(12, 6))
+    histogram(ax[0], x[x < x.quantile(0.99)], 50)
+    pa_numra(ax[0])
+    ax[0].set_title("2a. Vlera para log")
+    ax[0].set_xlabel("vlera (€)  →", color=GRI)
+    ax[0].annotate("bisht i gjatë djathtas", xy=(0.55, 0.06), xytext=(0.55, 0.35), textcoords="axes fraction",
+                   xycoords="axes fraction", color=KUQ_E, ha="center", fontsize=12,
+                   arrowprops={"arrowstyle": "->", "color": KUQ_E})
+    vlerat(ax[0], [f"Skewness = {x.skew():.1f}"], y0=-0.12)
+    histogram(ax[1], df["log_vlera"], 50)
+    pa_numra(ax[1])
+    ax[1].set_title("2b. Vlera pas log")
+    ax[1].set_xlabel("log(1 + vlera)  →", color=GRI)
+    vlerat(ax[1], [f"Skewness = {df['log_vlera'].skew():.2f}"], y0=-0.12)
+    fig.tight_layout(w_pad=4)
+    ruaj_figuren(fig, "04_2_skewness_para_pas_log.png")
+    plt.close(fig)
+
+
+def g3_kurtosis(df: pd.DataFrame) -> None:
+    v = "cmimi_per_kg"
+    x = df[v].dropna()
+    lx = df[f"log_{v}"].dropna()
+    fig, ax = plt.subplots(1, 2, figsize=(12, 6))
+    histogram(ax[0], x[x < x.quantile(0.99)], 50)
+    pa_numra(ax[0])
+    ax[0].set_title("3a. Çmimi për kg para log")
+    ax[0].set_xlabel("€/kg  →", color=GRI)
+    vlerat(ax[0], [f"Kurtosis = {x.kurt():,.0f}"], y0=-0.12)
+    n, kufijte, _ = ax[1].hist(lx, bins=50, color=BLU_C, edgecolor=BLU_E, linewidth=0.8)
+    xx = np.linspace(lx.min(), lx.max(), 300)
+    gjeresia = kufijte[1] - kufijte[0]
+    ax[1].plot(xx, stats.norm.pdf(xx, lx.mean(), lx.std()) * len(lx) * gjeresia, color=ZI, linewidth=2.2)
+    ax[1].text(0.97, 0.92, "— shpërndarja normale", transform=ax[1].transAxes, ha="right", fontsize=11, color=ZI)
+    pa_numra(ax[1])
+    ax[1].set_title("3b. Çmimi për kg pas log")
+    ax[1].set_xlabel("log(1 + €/kg)  →", color=GRI)
+    vlerat(ax[1], [f"Kurtosis = {lx.kurt():.2f}  (normalja = 0)"], y0=-0.12)
+    fig.tight_layout(w_pad=4)
+    ruaj_figuren(fig, "04_3_kurtosis.png")
+    plt.close(fig)
+
+
+def g4_boxplot(df: pd.DataFrame) -> None:
+    d = df[df["vlera"] > 0]
+    kont = d["kontinenti"].value_counts()
+    kont = kont[kont >= 1000].index
+    med = d[d["kontinenti"].isin(kont)].groupby("kontinenti")["vlera"].median().sort_values(ascending=False)
+    rendi = med.index.tolist()
+    fig, ax = plt.subplots(figsize=(9, 6.5))
+    ax.boxplot([np.log10(d.loc[d["kontinenti"] == k, "vlera"]) for k in rendi], showfliers=False, widths=0.5,
+               patch_artist=True, boxprops={"facecolor": BLU_C, "edgecolor": BLU_E, "linewidth": 1.6},
+               medianprops={"color": ZI, "linewidth": 2.4}, whiskerprops={"color": GRI, "linewidth": 1.4},
+               capprops={"color": GRI, "linewidth": 1.4})
+    ax.set_xticks(range(1, len(rendi) + 1), [k.replace("Amerikë e ", "Am. e ") for k in rendi], color=ZI)
+    ax.yaxis.set_major_locator(matplotlib.ticker.FixedLocator([0, 2, 4, 6]))
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: euro(10 ** v) + " €"))
+    ax.set_title("4. Boxplot (Q1, mediana, Q3, IQR) sipas kontinentit")
+    vlerat(ax, ["Kutia = 50% e mesme e deklaratave (IQR)",
+                f"Mediana: {rendi[0]} {med.iloc[0]:,.0f} €  ·  {rendi[-1]} {med.iloc[-1]:,.0f} €"], y0=-0.12)
+    ruaj_figuren(fig, "04_4_boxplot_iqr_kontinentet.png")
+    plt.close(fig)
+
+
+def g5_pearson_spearman(df: pd.DataFrame) -> None:
+    fig, ax = plt.subplots(1, 2, figsize=(12, 6.3))
+    # a) vlera – pesha (shkallë log, që të shihen pikat)
+    d = df[(df["vlera"] > 0) & (df["netweight"] > 0)].sample(400, random_state=1)
+    lx, ly = np.log10(d["netweight"]), np.log10(d["vlera"])
+    ax[0].scatter(lx, ly, s=34, color=BLU_C, edgecolor=BLU_E, linewidth=0.9)
+    k, b = np.polyfit(lx, ly, 1)
+    xx = np.array([lx.min(), lx.max()])
+    ax[0].plot(xx, k * xx + b, "--", color=GRI, linewidth=2)
+    pa_numra(ax[0])
+    ax[0].set_title("5a. Vlera – Pesha")
+    ax[0].set_xlabel("pesha (shkallë log)  →", color=GRI)
+    ax[0].set_ylabel("vlera (shkallë log)  →", color=GRI)
+    vlerat(ax[0], [f"Pearson = {df['vlera'].corr(df['netweight']):.2f}",
+                   f"Spearman = {df['vlera'].corr(df['netweight'], method='spearman'):.2f}"], y0=-0.12)
+    # b) akciza – TVSH: pak ngarkesa të mëdha (outlier) e krijojnë Pearson-in e lartë
+    p = df["taksa_akcizes"].corr(df["taksa_tvsh"])
+    s = df["taksa_akcizes"].corr(df["taksa_tvsh"], method="spearman")
+    ekstreme = df.nlargest(12, "taksa_akcizes")
+    tjera = df[df["taksa_akcizes"] < df["taksa_akcizes"].quantile(0.995)].sample(400, random_state=1)
+    ax[1].scatter(tjera["taksa_tvsh"], tjera["taksa_akcizes"], s=34, color=BLU_C, edgecolor=BLU_E, linewidth=0.9)
+    ax[1].scatter(ekstreme["taksa_tvsh"], ekstreme["taksa_akcizes"], s=60, color=KUQ_C, edgecolor=KUQ_E,
+                  linewidth=1.2)
+    m = ekstreme.loc[ekstreme["taksa_akcizes"].idxmax()]
+    ax[1].text(m["taksa_tvsh"], m["taksa_akcizes"] * 1.04, "outlier: cigare, karburante", color=KUQ_E,
+               ha="right", va="bottom", fontsize=12)
+    k, b = np.polyfit(df["taksa_tvsh"], df["taksa_akcizes"], 1)
+    xx = np.array([0, df["taksa_tvsh"].max() * 0.8])
+    ax[1].plot(xx, k * xx + b, "--", color=GRI, linewidth=2)
+    ax[1].set_xlim(left=-df["taksa_tvsh"].max() * 0.03)
+    ax[1].set_ylim(bottom=-ekstreme["taksa_akcizes"].max() * 0.03, top=ekstreme["taksa_akcizes"].max() * 1.15)
+    pa_numra(ax[1])
+    ax[1].set_title("5b. Akciza – TVSH")
+    ax[1].set_xlabel("TVSH (€)  →", color=GRI)
+    ax[1].set_ylabel("akciza (€)  →", color=GRI)
+    vlerat(ax[1], [f"Pearson = {p:.2f}", f"Spearman = {s:.2f}"], y0=-0.12)
+    fig.tight_layout(w_pad=4)
+    ruaj_figuren(fig, "04_5_pearson_kundrejt_spearman.png")
+    plt.close(fig)
+
+
+def heatmap(ax, matrica, cmap, vmin) -> None:
+    sns.heatmap(matrica, annot=True, fmt=".2f", cmap=cmap, vmin=vmin, vmax=1, square=True, linewidths=3,
+                linecolor="white", cbar=False, annot_kws={"size": 14}, ax=ax)
+    ax.tick_params(axis="y", rotation=0)
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+
+
+def g6_korrelacioni(df: pd.DataFrame) -> None:
+    emrat = {"vlera": "Vlera", "netweight": "Pesha", "taksa_totale": "Taksa", "cmimi_per_kg": "Çmimi/kg"}
+    kor = df[list(emrat)].corr(method="spearman").rename(index=emrat, columns=emrat)
+    fig, ax = plt.subplots(figsize=(7.5, 7.5))
+    heatmap(ax, kor, matplotlib.colors.LinearSegmentedColormap.from_list(
+        "blu_kuq", ["#3f78bd", "#ffffff", "#c25757"]), -1)
+    ax.set_title("6. Matrica e korrelacionit (Spearman)")
+    vlerat(ax, [f"Vlera – Pesha = {kor.loc['Vlera', 'Pesha']:.2f}  (rriten bashkë)",
+                f"Pesha – Çmimi/kg = {kor.loc['Pesha', 'Çmimi/kg']:.2f}"], y0=-0.10)
+    ruaj_figuren(fig, "04_6_matrica_korrelacionit.png")
+    plt.close(fig)
+
+
+def g7_kontigjenca(df: pd.DataFrame) -> None:
+    kont = df["kontinenti"].value_counts()
+    kont = kont[kont >= 1000].index
+    d = df[df["kontinenti"].isin(kont)]
+    rendi_int = ["0%", "0-5%", "5-10%", ">10%"]
+    ct = pd.crosstab(d["kontinenti"], d["intervali_doganor"])[rendi_int]
+    chi2, p, _, _ = stats.chi2_contingency(ct)
+    v = np.sqrt(chi2 / (ct.values.sum() * (min(ct.shape) - 1)))
+    pj = ct.div(ct.sum(axis=1), axis=0).mul(100).sort_values("0%")
+    ngjyrat = ["#ffffff", "#e6f0fb", "#9fc3ea", "#1f5fa8"]
+    fig, ax = plt.subplots(figsize=(10, 6.5))
+    majtas = np.zeros(len(pj))
+    for k, c in zip(rendi_int, ngjyrat):
+        ax.barh(pj.index, pj[k], left=majtas, color=c, edgecolor=BLU_E, linewidth=1.2, height=0.6,
+                label=f"doganë {k}")
+        for i, val in enumerate(pj[k]):
+            if val >= 8:
+                ax.text(majtas[i] + val / 2, i, f"{val:.0f}%", ha="center", va="center", fontsize=11,
+                        color="white" if c == BLU_E else ZI)
+        majtas += pj[k].values
+    ax.set_xticks([])
+    ax.tick_params(axis="y", labelcolor=ZI)
+    ax.set_xlim(0, 100)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=4, frameon=False, fontsize=11)
+    ax.set_title("7. Kontigjenca: kontinenti × norma doganore", pad=36)
+    vlerat(ax, [f"χ² = {chi2:,.0f},  p ≈ 0", f"Cramér's V = {v:.2f}  (lidhje mesatare)"], y0=-0.06)
+    ruaj_figuren(fig, "04_7_kontigjenca_chi2.png")
+    plt.close(fig)
+
+
+def g8_scatter(df: pd.DataFrame, n: int = 4000) -> None:
+    d = df[(df["vlera"] > 0) & (df["netweight"] > 0)]
+    normale = d[d["eshte_anomali"] == 0].sample(n, random_state=42)
+    anomali = d[d["eshte_anomali"] == 1]
+    fig, ax = plt.subplots(figsize=(8.5, 7))
+    ax.scatter(np.log10(normale["netweight"]), np.log10(normale["vlera"]), s=16, color=BLU_C, edgecolor=BLU_E,
+               linewidth=0.7)
+    ax.scatter(np.log10(anomali["netweight"]), np.log10(anomali["vlera"]), s=16, color=KUQ_C, edgecolor=KUQ_E,
+               linewidth=0.7)
+    ax.text(0.03, 0.97, "● anomali", transform=ax.transAxes, color=KUQ_E, fontsize=13, va="top")
+    ax.text(0.03, 0.91, "● import normal", transform=ax.transAxes, color=BLU_E, fontsize=13, va="top")
+    pa_numra(ax)
+    ax.set_title("8. Scatter multivariant: vlera – pesha")
+    ax.set_xlabel("pesha (shkallë log)  →", color=GRI)
+    ax.set_ylabel("vlera (shkallë log)  →", color=GRI)
+    vlerat(ax, [f"Import normal: mostër {n:,}", f"Anomali = {len(anomali):,}"], y0=-0.10, hapi=0.08)
+    ruaj_figuren(fig, "04_8_scatter_anomalite.png")
+    plt.close(fig)
+
+
+def g9_cosine(df: pd.DataFrame, n: int = 6) -> None:
+    top = df.groupby("emri_vendit")["vlera"].sum().nlargest(n).index
+    profili = df[df["emri_vendit"].isin(top)].pivot_table(index="emri_vendit", columns="seksioni_hs",
+                                                          values="vlera", aggfunc="sum", fill_value=0).loc[top]
+    P = profili.values / np.linalg.norm(profili.values, axis=1, keepdims=True)
+    emrat = [e.replace("Maqedonia E Veriut", "Maqedonia V.") for e in top]
+    cos = pd.DataFrame(P @ P.T, index=emrat, columns=emrat)
+    fig, ax = plt.subplots(figsize=(8, 8))
+    heatmap(ax, cos, "Blues", 0)
+    plt.setp(ax.get_xticklabels(), rotation=35, ha="right")
+    ax.set_title("9. Ngjashmëria cosine e partnerëve")
+    i, j = np.unravel_index(np.argmax(np.where(np.eye(n), -1, cos.values)), cos.shape)
+    a, b = np.unravel_index(np.argmin(cos.values), cos.shape)
+    vlerat(ax, [f"{emrat[a]} – {emrat[b]} = {cos.iloc[a, b]:.2f}  (mallra të ndryshme)",
+                f"{emrat[i]} – {emrat[j]} = {cos.iloc[i, j]:.2f}  (të dyja: karburante)"], y0=-0.20, hapi=0.08)
+    ruaj_figuren(fig, "04_9_ngjashmeria_cosine.png")
+    plt.close(fig)
+
+
+def grafiket(df: pd.DataFrame) -> None:
+    print("Grafikët (një për secilën metodë):")
+    for f in [g1_lokacioni, g2_skewness, g3_kurtosis, g4_boxplot, g5_pearson_spearman, g6_korrelacioni,
+              g7_kontigjenca, g8_scatter, g9_cosine]:
+        f(df)
 
 
 def main():
@@ -300,9 +525,9 @@ def main():
         ruaj(tab, f"f2_stat_grupi_{emri}.csv", FAZA2)
     for emri, tab in multivariante(df).items():
         ruaj(tab, f"f2_stat_{emri}.csv", FAZA2)
-    matrica_scatter(df)
     for emri, tab in ngjashmeria_vendeve(df).items():
         ruaj(tab, f"f2_stat_vendet_{emri}.csv", FAZA2)
+    grafiket(df)
 
 
 if __name__ == "__main__":
