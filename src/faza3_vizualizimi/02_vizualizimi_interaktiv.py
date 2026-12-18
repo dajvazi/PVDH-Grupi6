@@ -92,3 +92,66 @@ def harta(df: pd.DataFrame) -> None:
               "Zgjidhni treguesin në menu; kaloni mausin mbi vend për detajet. Ngjyra në shkallë log.")
     ruaj(fig, "02_1_harta_vendet.html")
 
+def seria_kohore(df: pd.DataFrame) -> None:
+    """Vija sipas muajit për çdo bllok tregtar; hover-i i unifikuar tregon të tria vlerat në të njëjtin muaj."""
+    m = df.groupby(["data", "blloku"]).agg(vlera=("vlera", "sum"), taksa=("taksa_totale", "sum"),
+                                          numri=("vlera", "size")).reset_index()
+    fig = go.Figure()
+    blloqet = ["BE", "CEFTA", "Tjetër"]
+    for b in blloqet:
+        d = m[m["blloku"] == b]
+        fig.add_trace(go.Scatter(x=d["data"], y=d["vlera"] / 1e6, name=b, mode="lines+markers",
+                                 line={"color": NGJYRA_BLLOKU[b], "width": 2.5}, marker={"size": 8},
+                                 hovertemplate=f"{b}: %{{y:,.1f}}<extra></extra>"))
+    treguesit = [("Vlera (mln €)", "vlera", 1e6), ("Taksat (mln €)", "taksa", 1e6), ("Numri i deklaratave", "numri", 1)]
+    fig.update_layout(
+        hovermode="x unified", height=560, yaxis_title="Vlera (mln €)", yaxis_rangemode="tozero",
+        xaxis={"rangeslider": {"visible": True, "thickness": 0.06}, "tickmode": "array",
+               "tickvals": sorted(m["data"].unique()), "ticktext": MUAJT},
+        legend={"orientation": "h", "y": 1.02, "x": 1, "xanchor": "right", "yanchor": "bottom"},
+        updatemenus=[{"buttons": [{
+            "label": emri, "method": "update",
+            "args": [{"y": [m.loc[m["blloku"] == b, kol] / pjesto for b in blloqet]}, {"yaxis.title.text": emri}]}
+            for emri, kol, pjesto in treguesit],
+            "x": 0.01, "y": 1.04, "xanchor": "left", "yanchor": "bottom", "bgcolor": "white"}])
+    paraqitja(fig, "Importet sipas muajit dhe bllokut tregtar, 2025",
+              "Menu: vlera / taksat / numri. Tërhiqni rrëshqitësin poshtë për të zgjedhur periudhën; klik në legjendë fsheh një seri.")
+    ruaj(fig, "02_2_seria_kohore.html")
+
+def treemap(df: pd.DataFrame) -> None:
+    """Treemap me 3 nivele: seksioni → kapitulli → kodi HS4. Klik mbi një kuti për t'u zhytur brenda saj."""
+    t = df.groupby(["emri_seksionit", "kapitulli_hs", "kodi_hs4"]).agg(
+        vlera=("vlera", "sum"), pershkrimi=("pershkrimi", "first")).reset_index()
+    t["kapitulli"] = "Kapitulli " + t["kapitulli_hs"]
+    t["hs4"] = t["kodi_hs4"] + " " + t["pershkrimi"].str[:40]
+    fig = px.treemap(t, path=[px.Constant("Të gjitha importet"), "emri_seksionit", "kapitulli", "hs4"], values="vlera",
+                     color="vlera", color_continuous_scale=SEKUENCIALE, maxdepth=3,
+                     range_color=(0, t.groupby("emri_seksionit")["vlera"].sum().max() / 4))
+    fig.update_traces(hovertemplate="<b>%{label}</b><br>Vlera: %{value:,.0f} €<br>"
+                                    "Pjesa në nivelin sipër: %{percentParent:.1%}<br>Pjesa totale: %{percentRoot:.1%}"
+                                    "<extra></extra>", texttemplate="%{label}<br>%{percentRoot:.1%}",
+                      marker={"line": {"color": "white", "width": 1}}, root_color="#f4f4f4")
+    fig.update_layout(height=700, coloraxis_showscale=False)
+    paraqitja(fig, "Hierarkia e mallrave: seksioni → kapitulli → kodi HS4",
+              "Klikoni mbi një kuti për të hyrë brenda saj; klikoni lart (rrënjën) për t'u kthyer.")
+    ruaj(fig, "02_3_treemap_hs.html")
+
+
+def sunburst(df: pd.DataFrame) -> None:
+    """Sunburst: kontinenti → vendi. Vendet e vogla bashkohen në 'Të tjera' që grafiku të mbetet i lexueshëm."""
+    v = df[df["kontinenti"] != "E panjohur"].groupby(["kontinenti", "emri_vendit"])["vlera"].sum().reset_index()
+    kufiri = v["vlera"].sum() * 0.005                                           # vendet nën 0.5% → "Të tjera"
+    v.loc[v["vlera"] < kufiri, "emri_vendit"] = "Të tjera"
+    v = v.groupby(["kontinenti", "emri_vendit"])["vlera"].sum().reset_index()
+    kontinentet = v.groupby("kontinenti")["vlera"].sum().sort_values(ascending=False).index
+    ngjyrat = {k: KATEGORIKE[i] if i < 3 else "#a8a8a8" for i, k in enumerate(kontinentet)}   # 3 të parët me ngjyrë
+    fig = px.sunburst(v, path=["kontinenti", "emri_vendit"], values="vlera", color="kontinenti",
+                      color_discrete_map=ngjyrat)
+    fig.update_traces(hovertemplate="<b>%{label}</b><br>Vlera: %{value:,.0f} €<br>"
+                                    "Pjesa në kontinent: %{percentParent:.1%}<br>Pjesa totale: %{percentRoot:.1%}"
+                                    "<extra></extra>", insidetextorientation="radial",
+                      marker={"line": {"color": "white", "width": 1.5}})
+    fig.update_layout(height=700)
+    paraqitja(fig, "Importet sipas kontinentit dhe vendit",
+              "Klikoni një kontinent për të parë vetëm vendet e tij. Vendet nën 0.5% të totalit janë te 'Të tjera'.")
+    ruaj(fig, "02_4_sunburst_kontinentet.html")
