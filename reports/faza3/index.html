@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="sq"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Importet e Kosovës 2025: vizualizimi (PVDH, Grupi 6)</title>
+<style>
+ body { font-family: system-ui, "Segoe UI", sans-serif; color: #191919; max-width: 860px; margin: 48px auto; padding: 0 20px; line-height: 1.5; }
+ h1 { font-size: 26px; margin-bottom: 4px; } h2 { font-size: 19px; margin-top: 36px; } p.nen { color: #666666; margin-top: 0; }
+ ul { list-style: none; padding: 0; } li { padding: 10px 0; border-bottom: 1px solid #e7e7e7; }
+ a { color: #257de0; font-weight: 600; text-decoration: none; } a:hover { text-decoration: underline; }
+ li span { display: block; color: #666666; font-size: 14px; }
+</style></head><body>
+<h1>Importet e Kosovës 2025: vizualizimi i të dhënave</h1>
+<p class="nen">PVDH, Grupi 6, faza 3. Burimi: <a href="https://dogana.rks-gov.net/OpenData/Index?id=4">Dogana e Kosovës, Open Data</a>;
+254,615 deklarata pas pastrimit të fazës 2. Faqet HTML janë interaktive (hover, zoom, menu, klik).</p>
+<h2>1. Vizualizimi statik sipas tipeve të të dhënave</h2>
+<ul>
+<li><a href="statik/01_1_numerike_histogram.png">Histogram (numerike)</a><span>Shpërndarja e vlerës, boshti x në log; mediana kundrejt mesatares. (PNG)</span></li>
+<li><a href="statik/01_2_numerike_boxplot_kontinentet.png">Boxplot (numerike sipas grupeve)</a><span>Çmimi/kg sipas kontinentit: Q1, mediana, Q3. (PNG)</span></li>
+<li><a href="statik/01_3_nominale_vendet.png">Shtylla (nominale)</a><span>15 partnerët kryesorë, ngjyra sipas bllokut BE / CEFTA / Tjetër. (PNG)</span></li>
+<li><a href="statik/01_4_nominale_pareto_seksionet.png">Pareto (nominale)</a><span>9 nga 20 seksione HS përbëjnë 84% të vlerës. (PNG)</span></li>
+<li><a href="statik/01_5_ordinale_kategoria_vleres.png">Shtylla në rend (ordinale)</a><span>Çdo kategori 25% e importeve, por 'shumë e madhe' 96% e vlerës. (PNG)</span></li>
+<li><a href="statik/01_6_kohore_mujore.png">Vijë (kohore)</a><span>Vlera dhe taksat sipas muajit. (PNG)</span></li>
+<li><a href="statik/01_7_hierarkike_treemap.png">Treemap (hierarkike)</a><span>Struktura sipas seksioneve HS. (PNG)</span></li>
+<li><a href="statik/01_8_relacionale_hexbin.png">Hexbin (relacionale)</a><span>Vlera kundrejt peshës për 254 mijë importe, me anomalitë. (PNG)</span></li>
+<li><a href="statik/01_9_heatmap_sezonaliteti.png">Heatmap (dy kategorike)</a><span>Sezonaliteti: seksioni HS × muaji. (PNG)</span></li>
+<li><a href="statik/01_10_binare_anomalite.png">Shtylla (binare)</a><span>Anomalitë: 0.6% e importeve, 19% e vlerës. (PNG)</span></li>
+</ul>
+<h2>2. Vizualizimi interaktiv</h2>
+<ul>
+<li><a href="interaktiv/02_1_harta_vendet.html">Harta e partnerëve</a><span>Choropleth me menu: vlera, taksat ose numri i deklaratave. (HTML)</span></li>
+<li><a href="interaktiv/02_2_seria_kohore.html">Seria kohore</a><span>Vijat mujore për BE, CEFTA dhe të tjerët, me range slider dhe menu. (HTML)</span></li>
+<li><a href="interaktiv/02_3_treemap_hs.html">Treemap i kodeve HS</a><span>Seksioni → kapitulli → HS4; klikimi zhytet në nivelin tjetër. (HTML)</span></li>
+<li><a href="interaktiv/02_4_sunburst_kontinentet.html">Sunburst kontinent → vend</a><span>Klikimi zgjeron kontinentin. (HTML)</span></li>
+<li><a href="interaktiv/02_5_scatter_anomalite.html">Scatter i anomalive</a><span>Çdo anomali reale me mallin dhe vendin në hover. (HTML)</span></li>
+<li><a href="interaktiv/02_6_garat_e_vendeve.html">Animacioni mujor</a><span>Vlera kumulative e 10 partnerëve kryesorë, muaj pas muaji. (HTML)</span></li>
+</ul>
+<h2>3. Të dhëna shumëdimensionale</h2>
+<ul>
+<li><a href="shumedimensional/03_1_matrica_scatter.png">Matrica scatter</a><span>4 veti numerike në çifte, ngjyra sipas bllokut. (PNG)</span></li>
+<li><a href="shumedimensional/03_2_koordinatat_paralele.html">Koordinatat paralele</a><span>40 vende në 7 veti; filtrim me tërheqje mbi boshte. (HTML)</span></li>
+<li><a href="shumedimensional/03_3_pca_vendet.png">PCA</a><span>30 vende: 20 dimensione (seksionet HS) të projektuara në 2. (PNG)</span></li>
+<li><a href="shumedimensional/03_4_flluskat_seksionet.html">Bubble chart</a><span>20 seksione në 4 dimensione: çmimi, dogana, vlera, anomalitë. (HTML)</span></li>
+<li><a href="shumedimensional/03_5_radar_partneret.html">Radar</a><span>Gjermania, Turqia, Kina në 6 veti të shkallëzuara. (HTML)</span></li>
+<li><a href="shumedimensional/03_6_heatmap_vend_seksion.png">Heatmap vend × seksion</a><span>Çfarë importojmë nga secili prej 15 partnerëve. (PNG)</span></li>
+</ul>
+</body></html>
