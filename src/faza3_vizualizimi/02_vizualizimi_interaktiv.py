@@ -92,6 +92,7 @@ def harta(df: pd.DataFrame) -> None:
               "Zgjidhni treguesin në menu; kaloni mausin mbi vend për detajet. Ngjyra në shkallë log.")
     ruaj(fig, "02_1_harta_vendet.html")
 
+
 def seria_kohore(df: pd.DataFrame) -> None:
     """Vija sipas muajit për çdo bllok tregtar; hover-i i unifikuar tregon të tria vlerat në të njëjtin muaj."""
     m = df.groupby(["data", "blloku"]).agg(vlera=("vlera", "sum"), taksa=("taksa_totale", "sum"),
@@ -117,6 +118,7 @@ def seria_kohore(df: pd.DataFrame) -> None:
     paraqitja(fig, "Importet sipas muajit dhe bllokut tregtar, 2025",
               "Menu: vlera / taksat / numri. Tërhiqni rrëshqitësin poshtë për të zgjedhur periudhën; klik në legjendë fsheh një seri.")
     ruaj(fig, "02_2_seria_kohore.html")
+
 
 def treemap(df: pd.DataFrame) -> None:
     """Treemap me 3 nivele: seksioni → kapitulli → kodi HS4. Klik mbi një kuti për t'u zhytur brenda saj."""
@@ -155,3 +157,60 @@ def sunburst(df: pd.DataFrame) -> None:
     paraqitja(fig, "Importet sipas kontinentit dhe vendit",
               "Klikoni një kontinent për të parë vetëm vendet e tij. Vendet nën 0.5% të totalit janë te 'Të tjera'.")
     ruaj(fig, "02_4_sunburst_kontinentet.html")
+
+
+def scatter_anomalite(df: pd.DataFrame) -> None:
+    """Scatter vlerë–peshë: 1,507 anomalitë reale + një mostër 8,000 importesh normale (të gjitha do ta rëndonin faqen)."""
+    d = df[(df["netweight"] > 0) & (df["grupi_zbulimit"] != "gabim")].copy()
+    normale = d[d["eshte_anomali"] == 0].sample(8000, random_state=42)
+    anomalite = d[d["eshte_anomali"] == 1]
+    fig = go.Figure()
+    for emri, pjesa, ngjyra, madh in [("Normale (mostër 8,000)", normale, "#9dc8f7", 5),
+                                     (f"Anomali reale ({len(anomalite):,})", anomalite, ANOMALI, 7)]:
+        fig.add_trace(go.Scattergl(
+            x=pjesa["netweight"], y=pjesa["vlera"], mode="markers", name=emri,
+            marker={"color": ngjyra, "size": madh, "line": {"color": "white", "width": 0.5}},
+            customdata=pjesa[["emri_vendit", "kodi_hs4", "pershkrimi", "cmimi_per_kg", "drejtimi_cmimit"]].values,
+            hovertemplate="<b>%{customdata[2]}</b> (HS4 %{customdata[1]})<br>Vendi: %{customdata[0]}"
+                          "<br>Vlera: %{y:,.0f} €<br>Pesha: %{x:,.1f} kg<br>Çmimi: %{customdata[3]:,.2f} €/kg"
+                          "<br>Çmimi kundrejt mallit: %{customdata[4]}<extra></extra>"))
+    fig.update_xaxes(type="log", title="Pesha neto (kg, shkallë log)")
+    fig.update_yaxes(type="log", title="Vlera (€, shkallë log)")
+    fig.update_layout(height=650, legend={"orientation": "h", "y": 1.02, "x": 1, "xanchor": "right", "yanchor": "bottom"})
+    paraqitja(fig, "Anomalitë reale nga faza 2: ku bien në raportin vlerë–peshë?",
+              "Kaloni mausin mbi një pikë për mallin dhe vendin; zgjidhni një zonë për zoom; dy-klik për t'u kthyer.")
+    ruaj(fig, "02_5_scatter_anomalite.html")
+
+
+def gara_vendeve(df: pd.DataFrame) -> None:
+    """Animacion: vlera kumulative e 10 partnerëve kryesorë, muaj pas muaji (butoni Play ose rrëshqitësi)."""
+    top = df.groupby("emri_vendit")["vlera"].sum().nlargest(10).index
+    m = (df[df["emri_vendit"].isin(top)].pivot_table(index="muaji", columns="emri_vendit", values="vlera",
+                                                     aggfunc="sum", fill_value=0).cumsum() / 1e6)
+    gjata = m.reset_index().melt(id_vars="muaji", var_name="vendi", value_name="kumulative")
+    gjata["muaji_emri"] = gjata["muaji"].map(lambda x: f"{x:02d} {MUAJT[x - 1]}")
+    blloku = df.drop_duplicates("emri_vendit").set_index("emri_vendit")["blloku"]
+    gjata["blloku"] = gjata["vendi"].map(blloku)
+    fig = px.bar(gjata, x="kumulative", y="vendi", color="blloku", orientation="h", animation_frame="muaji_emri",
+                 color_discrete_map=NGJYRA_BLLOKU, range_x=[0, gjata["kumulative"].max() * 1.1],
+                 category_orders={"vendi": list(top), "blloku": ["BE", "CEFTA", "Tjetër"]},
+                 text=gjata["kumulative"].map(lambda v: f"{v:,.0f}"))
+    fig.update_traces(textposition="outside", hovertemplate="%{y}: %{x:,.1f} mln €<extra></extra>")
+    fig.update_layout(height=600, xaxis_title="Vlera kumulative që nga janari (mln €)", yaxis_title="",
+                      legend_title="Blloku")
+    fig.layout.sliders[0].currentvalue.prefix = "Muaji: "                   # në vend të "muaji_emri="
+    paraqitja(fig, "Si rritet importi nga 10 partnerët kryesorë gjatë vitit",
+              "Shtypni ▶ për animacionin ose tërhiqni rrëshqitësin te muaji që doni.")
+    ruaj(fig, "02_6_garat_e_vendeve.html")
+
+
+def main():
+    df = lexo_te_dhenat()
+    print(f"Dataseti: {len(df):,} importe\n")
+    for f in [harta, seria_kohore, treemap, sunburst, scatter_anomalite, gara_vendeve]:
+        f(df)
+    shkruaj_indeksin()
+
+
+if __name__ == "__main__":
+    main()
