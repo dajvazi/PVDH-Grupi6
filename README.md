@@ -50,6 +50,17 @@ PVDH-Grupi6/
 │       ├── 03_menjanimi_zbulimeve_jo_te_sakta.py
 │       ├── 04_eksplorimi_statistika.py
 │       └── main.py           # ekzekuton hapat 01–04 me radhë
+│   └── faza3_vizualizimi/
+│       ├── stili.py          # ngjyrat, leximi i të dhënave, faqja index.html
+│       ├── 01_vizualizimi_statik.py
+│       ├── 02_vizualizimi_interaktiv.py
+│       ├── 03_vizualizimi_shumedimensional.py
+│       └── main.py           # ekzekuton hapat 01–03 me radhë
+├── reports/
+│   ├── faza2/                # figurat e fazës 2
+│   └── faza3/                # index.html + statik/ (PNG), interaktiv/ dhe shumedimensional/ (HTML)
+├── data/tableau/             # CSV për Tableau Public
+├── docs/faza3_udhezuesi_tableau.md
 └── requirements.txt
 ```
 
@@ -62,6 +73,7 @@ pip install -r requirements.txt
 
 python src/faza1_preprocesimi/main.py
 python src/faza2_outliers/main.py       # faza 2 (~40 sekonda), kërkon daljet e fazës 1
+python src/faza3_vizualizimi/main.py    # faza 3 (~20 sekonda), kërkon daljet e fazës 2
 ```
 
 Ekzekutimi zgjat disa minuta. Të gjitha daljet ruhen në `data/processed/`. Çdo skriptë mund të ekzekutohet edhe veçmas, me kusht që të jenë ekzekutuar hapat para saj.
@@ -185,9 +197,71 @@ Pra **90% e kandidatëve ishin zbulime jo të sakta**. Vetëm 250 rreshta ishin 
 
 - Përdorni `data/processed/faza2/importet_per_vizualizim_f2.csv`: gabimet janë hequr dhe kolonat `eshte_anomali` / `drejtimi_cmimit` mund të përdoren si filtra në Power BI / Tableau.
 
+## Faza 3: Vizualizimi i të dhënave
+
+Faza ka tri pjesë: (1) **vizualizimi statik sipas tipit të të dhënave**, ku tipi i kolonës vendos llojin e grafikut, (2) **vizualizimi interaktiv** me Plotly (hover, zoom, menu, rrëshqitës, animacion, klikim në hierarki), (3) **të dhënat shumëdimensionale** (matrica scatter, koordinatat paralele, PCA, bubble, radar, heatmap) dhe **dashboard-i në Tableau Public** me filtra dhe veprime ndërmjet grafikëve.
+
+### Vegzat
+
+| | Vegza |
+|---|---|
+| Dashboard-i në Tableau Public | **https://public.tableau.com/app/profile/EMRI/viz/...** *(plotësohet pas publikimit, shih `docs/faza3_udhezuesi_tableau.md`)* |
+| Grafikët interaktivë (GitHub Pages) | https://dajvazi.github.io/PVDH-Grupi6/reports/faza3/ |
+| Repozitori | https://github.com/dajvazi/PVDH-Grupi6 |
+| Burimi i të dhënave | https://dogana.rks-gov.net/OpenData/Index?id=4 (Dogana e Kosovës, Open Data) |
+| Statistikat zyrtare për krahasim | https://ask.rks-gov.net (Agjencia e Statistikave të Kosovës) |
+| Mjetet | https://public.tableau.com · https://plotly.com/python/ |
+
+### Hapat
+
+| Hapi | Kërkesa e detyrës | Çfarë bëhet |
+|---|---|---|
+| **01** | Vizualizimi sipas tipeve të të dhënave (statik) | 10 grafikë PNG: numerike (histogram me bosht log, boxplot), nominale (shtylla, Pareto), ordinale (shtylla në rendin natyral), kohore (vijë), hierarkike (treemap), relacionale (hexbin për 254 mijë pika), dy kategorike (heatmap i sezonalitetit), binare (anomalitë) |
+| **02** | Vizualizimi interaktiv | 6 faqe HTML me Plotly: harta choropleth me menu treguesish, seria kohore me range slider, treemap 3-nivelësh (seksion → kapitull → HS4), sunburst kontinent → vend, scatter i anomalive me hover, animacion mujor |
+| **03** | Vizualizimi shumëdimensional + Tableau | Matrica scatter, koordinatat paralele (40 vende × 7 veti, filtrim me tërheqje), PCA (20 dimensione → 2), bubble chart (4 dimensione), radar, heatmap vend × seksion. Eksporti i CSV-ve për Tableau Public |
+| **Tableau** | Vizualizimi përmes softuerit BI | Dashboard me hartë, KPI, seri kohore, partnerë, treemap, scatter 4D dhe sezonalitet; filtrat (muaji, blloku, kontinenti, grupi i zbulimit) dhe veprimet filter/highlight ndërmjet grafikëve |
+
+### Zgjedhja e grafikut sipas tipit të të dhënave
+
+| Tipi | Shembulli në projekt | Grafiku | Pse |
+|---|---|---|---|
+| Numerike kontinuale (ratio) | `vlera`, `cmimi_per_kg` | histogram me bosht log, boxplot | skewness 46.6: pa log, 99% e importeve bien në një shtyllë |
+| Nominale | vendi, seksioni HS | shtylla horizontale të renditura, Pareto | emrat e gjatë lexohen më mirë horizontalisht; renditja tregon rangun |
+| Ordinale | `kategoria_vleres`, `intervali_doganor` | shtylla në rendin natyral | rendi (e vogël → shumë e madhe) ka kuptim, nuk renditet alfabetikisht |
+| Kohore | muaji | vijë | vija tregon vazhdimësinë dhe prirjen |
+| Hierarkike | seksion → kapitull → HS4 → HS10 | treemap, sunburst | sipërfaqja = pjesa; niveli i brendshëm brenda të jashtmit |
+| Gjeografike | vendi i origjinës (ISO-3) | choropleth | pozita në hartë është vetë informacioni |
+| Dy numerike | vlera × pesha | hexbin / scatter në log | me 254 mijë pika scatter-i mbivendoset; hexbin numëron dendësinë |
+| Dy kategorike | seksion × muaj, vend × seksion | heatmap | çdo qelizë një kombinim; ngjyra = madhësia |
+| Binare | `eshte_anomali` | shtylla të krahasuara | krahasimi i pjesës së numrit me pjesën e vlerës |
+| Shumëdimensionale | 6–20 veti për vend | koordinata paralele, PCA, bubble, radar, matrica scatter | ekrani ka 2 dimensione, prandaj përdoren boshte paralele, projeksion ose ngjyrë/madhësi si dimensione shtesë |
+
+**Ngjyrat** zgjidhen sipas punës që bëjnë: *kategorike* për identitetin (BE / CEFTA / Tjetër, me rend të fiksuar dhe të testuar për daltonizëm), *sekuenciale* (një ngjyrë, e çelët → e errët) për madhësinë, *divergjente* (blu ↔ gri ↔ kuq) për indeksin e sezonalitetit rreth 100. Asnjë grafik nuk ka dy boshte y me shkallë të ndryshme.
+
+### Rezultatet kryesore
+
+- **Përqendrimi:** 9 nga 20 seksione HS përbëjnë 84% të vlerës; tre partnerët e parë (Gjermania, Turqia, Kina) mbi 40%.
+- **Koha:** importi më i ulët në janar (471 mln €), më i larti në korrik (652 mln €). CEFTA mbetet e qëndrueshme rreth 70–100 mln € në muaj.
+- **Sezonaliteti:** janari është nën mesataren mujore për 19 nga 20 seksione (indeksi 32–92); përjashtim janë karburantet (118). Seksionet e vogla (vepra arti, metale të çmuara) luhaten më shumë, sepse pak deklarata të mëdha e ndryshojnë muajin.
+- **Ordinalja:** çdo kategori vlere ka 25% të importeve, por kategoria "shumë e madhe" ka 96% të vlerës.
+- **Shumëdimensionale:** PCA mbi strukturën e importit (20 seksione) ndan vendet e karburanteve (Greqia, Shqipëria, India, Arabia Saudite) nga vendet e makinerisë dhe tekstilit (Kina, Vietnami, Bangladeshi). Dy komponentët e parë shpjegojnë 29% të variancës, pra struktura e importit është vërtet shumëdimensionale.
+- **Anomalitë:** 0.6% e importeve, por 19% e vlerës. Në scatter, anomalitë mbi 1,000 ton (lart djathtas) janë kryesisht karburante (155 nga 327), ndërsa rreshti poshtë, rreth 1 €, janë mallra me vlerë të deklaruar shumë të vogël për peshën e tyre.
+
+### Daljet
+
+| Skedari | Përmbajtja |
+|---|---|
+| `reports/faza3/index.html` | Faqja me lidhjet drejt të gjitha grafikëve (faqja kryesore e GitHub Pages) |
+| `reports/faza3/statik/01_*.png` | 10 grafikë statikë sipas tipit të të dhënave |
+| `reports/faza3/interaktiv/02_*.html` | 6 grafikë interaktivë (kërkojnë internet për Plotly dhe hartën) |
+| `reports/faza3/shumedimensional/03_*` | 3 PNG + 3 HTML shumëdimensionale |
+| `data/tableau/importet_tableau.csv` | Çdo deklaratë me kolonat për Tableau dhe `iso3` (nuk ruhet në Git, ~58 MB) |
+| `data/tableau/tableau_vendet.csv`, `tableau_seksion_muaj.csv` | Përmbledhjet sipas vendit dhe sipas seksion × muaj |
+| `docs/faza3_udhezuesi_tableau.md` | Udhëzuesi hap pas hapi për dashboard-in dhe publikimin |
+
 ## Fazat e projektit
 
 - [x] **Faza 1:** Para-procesimi (15%)
 - [x] **Faza 2:** Detektimi i përjashtuesve, mënjanimi i zbulimeve jo të sakta, eksplorimi (10%)
-- [ ] **Faza 3:** Vizualizimi statik, interaktiv dhe shumëdimensional (Power BI / Tableau) (5%)
+- [x] **Faza 3:** Vizualizimi statik, interaktiv dhe shumëdimensional (Tableau Public) (5%)
 

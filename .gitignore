@@ -24,3 +24,6 @@ data/processed/*.csv
 !data/processed/.gitkeep
 data/processed/*.png
 data/processed/faza2/
+
+# Faza 3: dataseti i plotë për Tableau (~58 MB) rigjenerohet me main.py; përmbledhjet e vogla ruhen në Git
+data/tableau/importet_tableau.csv

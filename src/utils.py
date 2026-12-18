@@ -9,6 +9,8 @@ EXTERNAL = ROOT / "data" / "external"
 PROCESSED = ROOT / "data" / "processed"
 FAZA2 = PROCESSED / "faza2"               # daljet CSV të fazës 2 (nuk ruhen në Git)
 FIGURAT_F2 = ROOT / "reports" / "faza2"   # figurat e fazës 2 (ruhen në Git për prezantim)
+FIGURAT_F3 = ROOT / "reports" / "faza3"   # figurat statike (PNG) dhe interaktive (HTML) të fazës 3
+TABLEAU = ROOT / "data" / "tableau"       # skedarët CSV që ngarkohen në Tableau Public
 
 KOLONAT_NUMERIKE = [
     "sasia", "vlera", "netweight",
@@ -36,7 +38,7 @@ def lexo_f2(emri: str) -> pd.DataFrame:
     return pd.read_csv(FAZA2 / emri, dtype={"kodi_hs10": str, "kodi_hs4": str, "kapitulli_hs": str},
                        keep_default_na=False, na_values=[""])
 
-def ruaj_figuren(fig, emri: str) -> None:
-    FIGURAT_F2.mkdir(parents=True, exist_ok=True)
-    fig.savefig(FIGURAT_F2 / emri, dpi=130, bbox_inches="tight")
+def ruaj_figuren(fig, emri: str, dosja: Path = FIGURAT_F2) -> None:
+    dosja.mkdir(parents=True, exist_ok=True)
+    fig.savefig(dosja / emri, dpi=130, bbox_inches="tight")
     print(f"  -> figura {emri}")

@@ -6,3 +6,6 @@ scikit-learn
 openpyxl
 jupyter
 scipy
+plotly
+pycountry
+squarify
